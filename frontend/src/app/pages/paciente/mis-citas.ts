@@ -32,7 +32,7 @@ import { EstadoChip } from '../../shared/estado-chip';
               <div class="tarjeta vacio">
                 <mat-icon>event</mat-icon>
                 <h3>No tienes una cita próxima</h3>
-                <p>Reserva con el Dr. Moisés Barrantes Cabrera en pocos pasos.</p>
+                <p>Elige la especialidad y el médico, y reserva en pocos pasos.</p>
                 <a mat-flat-button routerLink="/paciente/reservar">Reservar cita</a>
               </div>
             }
@@ -65,6 +65,7 @@ import { EstadoChip } from '../../shared/estado-chip';
             <h3>{{ fechaLarga(c.fecha) }} · {{ c.horaInicio }}–{{ c.horaFin }}</h3>
             <app-estado [cita]="c.estado" [vencida]="c.vencida" />
           </div>
+          <p class="medico"><mat-icon>stethoscope</mat-icon> {{ c.medico.especialidad }} · Dr(a). {{ c.medico.nombres }} {{ c.medico.apellidos }}</p>
           <p class="meta">N.º {{ numeroCita(c.numero) }} · {{ tipoCita(c.tipoCita) }} · {{ soles(c.monto) }} · Pago: <app-estado [pago]="c.estadoPago" /></p>
           @if (c.estado === 'CANCELADA' && c.observacion) {
             <p class="obs"><mat-icon>info</mat-icon> {{ c.observacion }}</p>
@@ -97,6 +98,8 @@ import { EstadoChip } from '../../shared/estado-chip';
     .info { flex: 1; min-width: 0; }
     .cabecera { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: space-between; }
     h3 { margin: 0; font-size: 17px; }
+    .medico { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; font-weight: 600; color: var(--mf-verde); }
+    .medico mat-icon { font-size: 18px; width: 18px; height: 18px; }
     .meta { color: var(--mf-gris); margin: 6px 0 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
     .obs { display: flex; gap: 6px; align-items: center; color: var(--mf-rojo); background: #fef2f2; padding: 8px 12px; border-radius: 10px; margin: 0 0 10px; }
     .obs mat-icon { font-size: 18px; width: 18px; height: 18px; }

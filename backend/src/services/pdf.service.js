@@ -37,7 +37,7 @@ export function confirmacionPdf(cita, { consultorio = 'Consultorio Medifast' } =
 
     const filas = [
       ['Paciente', `${cita.paciente.nombres} ${cita.paciente.apellidos}`],
-      ['Médico', `Dr. ${cita.medico.nombres} ${cita.medico.apellidos}`],
+      ['Médico', `Dr(a). ${cita.medico.nombres} ${cita.medico.apellidos}`],
       ['Especialidad', cita.medico.especialidad],
       ['Fecha', fechaLarga(cita.fecha)],
       ['Hora', `${cita.horaInicio} – ${cita.horaFin}`],

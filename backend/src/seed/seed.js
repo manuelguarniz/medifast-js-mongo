@@ -1,7 +1,7 @@
 /**
  * Datos de prueba equivalentes a docs/sql/02_datos_prueba.sql de medifast. BORRA las colecciones antes de cargar.
  * Fechas relativas al día de ejecución. Contraseña de todas las cuentas: Medifast2026.
- *   Médico:    DNI 10000001
+ *   Médicos:   DNI 10000001 … 10000009 (7 especialidades)
  *   Pacientes: DNI 70000001 … 70000025 · CE 001000026 … 001000030
  */
 import fs from 'node:fs/promises';
@@ -55,7 +55,43 @@ const PACIENTES = [
   ['CE', '001000030', 'Andreína', 'Salas Bermúdez', '1983-09-09'],
 ];
 
-// [documento, día hábil (negativo = pasado), hora, estado, estado del pago, cancelada por, observación]
+const L = 1, MA = 2, MI = 3, J = 4, V = 5, S = 6;
+const tramo = (dias, horaInicio, horaFin) => dias.map((diaSemana) => ({ diaSemana, horaInicio, horaFin }));
+const tarifas = (nuevo, control) => [
+  { tipoCita: TIPOS_CITA.NUEVO, duracionMin: nuevo[0], precio: nuevo[1] },
+  { tipoCita: TIPOS_CITA.CONTROL, duracionMin: control[0], precio: control[1] },
+];
+
+/**
+ * Médicos: horarios y tarifas distintos para probar la reserva por especialidad. Las tarifas son
+ * [duración en min, precio]. Los bloqueos usan el n-ésimo día hábil del médico (relativo a hoy).
+ */
+const MEDICOS = [
+  { dni: '10000001', nombres: 'Moisés', apellidos: 'Barrantes Cabrera', cmp: '000001', especialidad: 'Medicina Interna y Reumatología',
+    horario: tramo([L, MA, MI, J, V, S], '09:00', '13:00'), tarifas: tarifas([60, 150], [30, 80]) },
+  { dni: '10000002', nombres: 'Carmen Rosa', apellidos: 'Villanueva Paredes', cmp: '000002', especialidad: 'Cardiología',
+    horario: tramo([L, MI, V], '15:00', '19:00'), tarifas: tarifas([60, 180], [30, 100]) },
+  { dni: '10000003', nombres: 'Jorge Luis', apellidos: 'Alvarado Sánchez', cmp: '000003', especialidad: 'Cardiología',
+    horario: [...tramo([MA, J], '08:00', '12:00'), ...tramo([S], '08:00', '11:00')], tarifas: tarifas([60, 170], [30, 90]) },
+  { dni: '10000004', nombres: 'Patricia', apellidos: 'Rojas Mendoza', cmp: '000004', especialidad: 'Pediatría',
+    horario: tramo([L, MA, MI, J, V], '08:00', '12:00'), tarifas: tarifas([30, 120], [30, 70]) },
+  { dni: '10000005', nombres: 'Ricardo', apellidos: 'Salazar Quiroz', cmp: '000005', especialidad: 'Dermatología',
+    horario: [...tramo([MA, J], '14:00', '18:00'), ...tramo([S], '09:00', '12:00')], tarifas: tarifas([45, 140], [30, 80]) },
+  { dni: '10000006', nombres: 'Lucía', apellidos: 'Fernández Castro', cmp: '000006', especialidad: 'Ginecología y Obstetricia',
+    horario: tramo([L, MA, MI, J], '14:00', '18:00'), tarifas: tarifas([60, 160], [30, 90]),
+    bloqueos: [{ diaHabil: 3, motivo: 'Congreso de la especialidad' }] },
+  { dni: '10000007', nombres: 'Andrés', apellidos: 'Paredes Ugaz', cmp: '000007', especialidad: 'Traumatología',
+    horario: tramo([L, MI, V], '09:00', '13:00'), tarifas: tarifas([60, 150], [30, 85]) },
+  { dni: '10000008', nombres: 'Elena', apellidos: 'Gutiérrez Lozano', cmp: '000008', especialidad: 'Medicina General',
+    horario: [...tramo([L, MA, MI, J, V, S], '08:00', '13:00'), ...tramo([L, MA, MI, J, V], '16:00', '19:00')],
+    tarifas: tarifas([30, 80], [30, 50]),
+    bloqueos: [{ diaHabil: 2, horaInicio: '10:00', horaFin: '11:00', motivo: 'Reunión administrativa' }] },
+  { dni: '10000009', nombres: 'Víctor', apellidos: 'Chávez Ríos', cmp: '000009', especialidad: 'Medicina General',
+    horario: tramo([L, MA, MI, J, V], '14:00', '20:00'), tarifas: tarifas([30, 70], [30, 45]) },
+];
+
+// [documento, día hábil del médico (negativo = pasado), hora, estado, estado del pago, cancelada por, observación, DNI del médico]
+// RN-09: cada paciente tiene como máximo una cita activa (PENDIENTE_PAGO o PROGRAMADA) en total.
 const CITAS = [
   ['70000001', -20, '09:00', 'ATENDIDA', 'VALIDADO'],
   ['70000002', -20, '10:00', 'ATENDIDA', 'VALIDADO'],
@@ -91,6 +127,16 @@ const CITAS = [
   ['70000024', 8, '10:00', 'PROGRAMADA', 'POR_VALIDAR'],
   ['70000025', 9, '11:00', 'PROGRAMADA', 'POR_VALIDAR'],
   ['001000026', 10, '09:00', 'PROGRAMADA', 'POR_VALIDAR'],
+  // Otros médicos
+  ['70000011', -9, '15:00', 'ATENDIDA', 'VALIDADO', null, null, '10000002'],
+  ['70000006', 2, '16:00', 'PROGRAMADA', 'VALIDADO', null, null, '10000002'],
+  ['70000007', 3, '15:00', 'PROGRAMADA', 'POR_VALIDAR', null, null, '10000002'],
+  ['70000012', -5, '09:00', 'ATENDIDA', 'VALIDADO', null, null, '10000004'],
+  ['70000008', 1, '08:00', 'PROGRAMADA', 'VALIDADO', null, null, '10000004'],
+  ['70000009', 2, '14:00', 'PROGRAMADA', 'POR_VALIDAR', null, null, '10000005'],
+  ['70000013', -4, '09:00', 'ATENDIDA', 'VALIDADO', null, null, '10000008'],
+  ['70000010', 1, '08:30', 'PROGRAMADA', 'VALIDADO', null, null, '10000008'],
+  ['70000014', -3, '09:00', 'NO_ASISTIO', 'VALIDADO', null, null, '10000007'],
 ];
 
 /** n-ésimo día con horario contando desde hoy (positivo = futuro, negativo = pasado). */
@@ -136,20 +182,31 @@ async function seed() {
     minutosApartado: 15,
   });
 
-  const horarioSemanal = [1, 2, 3, 4, 5, 6].map((d) => ({ diaSemana: d, horaInicio: '09:00', horaFin: '13:00' }));
-  const tarifas = [
-    { tipoCita: TIPOS_CITA.NUEVO, duracionMin: 60, precio: 150 },
-    { tipoCita: TIPOS_CITA.CONTROL, duracionMin: 30, precio: 80 },
-  ];
-  const medico = await Usuario.create({
-    tipoDocumento: 'DNI',
-    numeroDocumento: '10000001',
-    passwordHash: hash,
-    rol: ROLES.MEDICO,
-    nombres: 'Moisés',
-    apellidos: 'Barrantes Cabrera',
-    perfilMedico: { consultorioId: consultorio._id, cmp: '000001', especialidad: 'Medicina Interna y Reumatología', tarifas, horarioSemanal, bloqueos: [] },
-  });
+  const hoyInicial = fechaLima();
+  const medicos = await Usuario.insertMany(
+    MEDICOS.map((m) => ({
+      tipoDocumento: 'DNI',
+      numeroDocumento: m.dni,
+      passwordHash: hash,
+      rol: ROLES.MEDICO,
+      nombres: m.nombres,
+      apellidos: m.apellidos,
+      perfilMedico: {
+        consultorioId: consultorio._id,
+        cmp: m.cmp,
+        especialidad: m.especialidad,
+        tarifas: m.tarifas,
+        horarioSemanal: m.horario,
+        bloqueos: (m.bloqueos ?? []).map(({ diaHabil: n, horaInicio = null, horaFin = null, motivo }) => ({
+          fecha: diaHabil(n, m.horario, hoyInicial),
+          horaInicio,
+          horaFin,
+          motivo,
+        })),
+      },
+    })),
+  );
+  const medicoPorDni = new Map(medicos.map((m) => [m.numeroDocumento, m]));
 
   const pacientes = await Usuario.insertMany(
     PACIENTES.map(([tipoDocumento, numeroDocumento, nombres, apellidos, nacimiento], i) => ({
@@ -177,14 +234,22 @@ async function seed() {
   const hoy = fechaLima(ahora);
   const atendidos = new Set();
 
-  for (const [i, [documento, dia, hora, estado, estadoPago, canceladaPor = null, observacion = null]] of CITAS.entries()) {
+  const citas = CITAS.map(([documento, dia, hora, estado, estadoPago, canceladaPor = null, observacion = null, dniMedico = '10000001']) => {
+    const medico = medicoPorDni.get(dniMedico);
+    return { documento, dia, hora, estado, estadoPago, canceladaPor, observacion, medico, fecha: diaHabil(dia, medico.perfilMedico.horarioSemanal, hoy) };
+  });
+  // RN-02 depende del orden: se procesan en orden cronológico.
+  citas.sort((a, b) => `${a.fecha} ${a.hora}`.localeCompare(`${b.fecha} ${b.hora}`));
+
+  for (const [i, { documento, hora, estado, estadoPago, canceladaPor, observacion, medico, fecha }] of citas.entries()) {
     const numero = i + 1;
     const paciente = porDocumento.get(documento);
-    const fecha = diaHabil(dia, horarioSemanal, hoy);
-    // RN-02: las llamadas van en orden cronológico.
-    const tipo = atendidos.has(documento) ? TIPOS_CITA.CONTROL : TIPOS_CITA.NUEVO;
-    const { duracionMin, precio } = tarifas.find((t) => t.tipoCita === tipo);
-    const horaFin = minutosAHora(horaAMinutos(hora) + duracionMin);
+    const claveAtencion = `${documento}:${medico.numeroDocumento}`;
+    const tipo = atendidos.has(claveAtencion) ? TIPOS_CITA.CONTROL : TIPOS_CITA.NUEVO;
+    const { duracionMin, precio } = medico.perfilMedico.tarifas.find((t) => t.tipoCita === tipo);
+    // Igual que la reserva: la cita ocupa bloques completos (45 min = 2 bloques de 30).
+    const cantidad = Math.ceil(duracionMin / consultorio.minutosBloque);
+    const horaFin = minutosAHora(horaAMinutos(hora) + cantidad * consultorio.minutosBloque);
     const slots = [];
     for (let m = horaAMinutos(hora); m < horaAMinutos(horaFin); m += consultorio.minutosBloque) {
       slots.push(instante(fecha, minutosAHora(m)));
@@ -235,11 +300,13 @@ async function seed() {
     cita.createdAt = creado;
     cita.updatedAt = pago?.validadoEn ?? pago?.fechaPago ?? creado;
     await cita.save({ timestamps: false });
-    if (estado === 'ATENDIDA') atendidos.add(documento);
+    if (estado === 'ATENDIDA') atendidos.add(claveAtencion);
   }
-  await Contador.create({ _id: 'cita', valor: CITAS.length });
+  await Contador.create({ _id: 'cita', valor: citas.length });
 
-  logger.info(`Seed listo: 1 consultorio, 1 médico, ${pacientes.length} pacientes, ${CITAS.length} citas. Contraseña: ${CONTRASENA}`);
+  logger.info(
+    `Seed listo: 1 consultorio, ${medicos.length} médicos, ${pacientes.length} pacientes, ${citas.length} citas. Contraseña: ${CONTRASENA}`,
+  );
 }
 
 seed()

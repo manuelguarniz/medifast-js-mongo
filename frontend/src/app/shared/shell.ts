@@ -71,7 +71,7 @@ const MENU: Record<string, Enlace[]> = {
           }
         </mat-toolbar>
         <main><router-outlet /></main>
-        <footer>Consultorio Medifast · Dr. Moisés Barrantes Cabrera · Trujillo, Perú</footer>
+        <footer>Consultorio Medifast · Trujillo, Perú</footer>
       </mat-sidenav-content>
     </mat-sidenav-container>
   `,
@@ -113,7 +113,7 @@ export class Shell {
     const u = this.usuario();
     if (!u) return '';
     const corto = `${u.nombres.split(' ')[0]} ${u.apellidos.split(' ')[0]}`;
-    return u.rol === 'MEDICO' ? `Dr. ${corto}` : corto;
+    return u.rol === 'MEDICO' ? `Dr(a). ${corto}` : corto;
   });
 
   salir() {

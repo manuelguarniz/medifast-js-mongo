@@ -19,7 +19,7 @@ import { leerError } from '../../core/formato';
         <div class="marca"><span class="logo"><mat-icon>monitor_heart</mat-icon></span> MEDIFAST</div>
         <div class="detalle">
           <h2>Tu cita médica, sin llamadas ni esperas.</h2>
-          <p>Reserva en línea con el Dr. Moisés Barrantes Cabrera, adjunta tu constancia de Yape y recibe tu confirmación al instante.</p>
+          <p>Elige la especialidad y el médico, reserva en línea, adjunta tu constancia de Yape y recibe tu confirmación al instante.</p>
           <ul>
             <li><mat-icon>event_available</mat-icon> Horarios disponibles en tiempo real</li>
             <li><mat-icon>timer</mat-icon> Tu horario queda apartado 15 minutos</li>
@@ -66,7 +66,7 @@ import { leerError } from '../../core/formato';
           <p class="pie">¿Primera vez? <a routerLink="/registro">Crea tu cuenta</a></p>
           <div class="demo">
             <strong>Datos de prueba</strong> · contraseña <code>Medifast2026</code><br />
-            Médico: DNI 10000001 · Pacientes: DNI 70000001–70000025, CE 001000026–001000030
+            Médicos: DNI 10000001–10000009 · Pacientes: DNI 70000001–70000025, CE 001000026–001000030
           </div>
         </form>
       </section>

@@ -2,7 +2,7 @@ import Cita, { INDICE_RN01, INDICE_RN09, indiceViolado } from '../models/Cita.js
 import Usuario from '../models/Usuario.js';
 import { siguiente } from '../models/Contador.js';
 import { ESTADOS_CITA, ROLES, TIPOS_CITA } from '../models/enums.js';
-import { contexto, tarifa } from './consultorio.service.js';
+import { contextoParaReservar, medicoResumen, preciosPorMedico, tarifa } from './consultorio.service.js';
 import {
   bloquesDelDia,
   bloquesNecesarios,
@@ -13,7 +13,7 @@ import {
 import { citaDto } from './citaVista.js';
 import { vencerReservas } from '../jobs/vencimientoReservas.js';
 import { AppError, conflict, forbidden, notFound } from '../utils/errores.js';
-import { esFechaValida, fechaLima, horaLima, instante, sumarDias } from '../utils/fechas.js';
+import { diaSemana, esFechaValida, fechaLima, horaLima, instante, sumarDias } from '../utils/fechas.js';
 import { paginar } from '../utils/paginacion.js';
 import logger from '../utils/logger.js';
 
@@ -56,13 +56,25 @@ function calendario(medico) {
   };
 }
 
-/** RF05: disponibilidad de una fecha para el paciente (P2). */
-export async function disponibilidad(pacienteId, fechaPedida) {
+/** Primera fecha del rango en que el médico atiende y no está bloqueado todo el día; si no hay, fechaMin. */
+export function primerDiaDeAtencion(medico, fechaMin, fechaMax) {
+  const { diasAtencion, fechasBloqueadas } = calendario(medico);
+  for (let f = fechaMin; f <= fechaMax; f = sumarDias(f, 1)) {
+    if (diasAtencion.includes(diaSemana(f)) && !fechasBloqueadas.includes(f)) return f;
+  }
+  return fechaMin;
+}
+
+/** RF05: disponibilidad de una fecha con el médico elegido (P2). */
+export async function disponibilidad(pacienteId, medicoId, fechaPedida) {
   await requirePaciente(pacienteId);
+  const { medico, consultorio } = await contextoParaReservar(medicoId);
   await vencerReservas();
-  const { medico, consultorio } = await contexto();
   const { fechaMin, fechaMax } = rangoReserva(consultorio);
-  const fecha = esFechaValida(fechaPedida) && fechaPedida >= fechaMin && fechaPedida <= fechaMax ? fechaPedida : fechaMin;
+  const fecha =
+    esFechaValida(fechaPedida) && fechaPedida >= fechaMin && fechaPedida <= fechaMax
+      ? fechaPedida
+      : primerDiaDeAtencion(medico, fechaMin, fechaMax);
 
   const tipo = await detectarTipo(pacienteId, medico._id);
   const { duracionMin, precio } = tarifa(medico, tipo);
@@ -85,8 +97,9 @@ export async function disponibilidad(pacienteId, fechaPedida) {
     inicios,
     bloques,
     ...calendario(medico),
-    medico: { id: String(medico._id), nombres: medico.nombres, apellidos: medico.apellidos, especialidad: medico.perfilMedico.especialidad },
-    citaActiva: activa ? citaDto(activa, { precioTarifa: tarifa(medico, activa.tipoCita).precio }) : null,
+    medico: medicoResumen(medico),
+    // La cita activa puede ser con otro médico (RN-09 es por paciente): su precio sale de su propio médico.
+    citaActiva: activa ? citaDto(activa, { precioTarifa: await preciosPorMedico()(activa.medicoId, activa.tipoCita) }) : null,
   };
 }
 
@@ -98,13 +111,13 @@ async function citaActivaConflict(pacienteId) {
   });
 }
 
-/** RF01: crea la cita PENDIENTE_PAGO con sus bloques y un apartado de 15 min (RN-01, RN-02, RN-04, RN-09). */
-export async function reservar(pacienteId, fecha, horaInicio, ahora = new Date()) {
+/** RF01: crea la cita PENDIENTE_PAGO con el médico elegido y un apartado de 15 min (RN-01, RN-02, RN-04, RN-09). */
+export async function reservar(pacienteId, medicoId, fecha, horaInicio, ahora = new Date()) {
   const paciente = await requirePaciente(pacienteId);
+  const { medico, consultorio } = await contextoParaReservar(medicoId);
   await vencerReservas(ahora);
   if (await Cita.exists({ pacienteId, activa: true })) throw await citaActivaConflict(pacienteId);
 
-  const { medico, consultorio } = await contexto();
   const { fechaMin, fechaMax } = rangoReserva(consultorio, fechaLima(ahora));
   if (!esFechaValida(fecha) || fecha < fechaMin || fecha > fechaMax) {
     throw new AppError(400, FUERA_DE_RANGO, { code: 'FUERA_DE_RANGO' });
@@ -148,27 +161,22 @@ export async function reservar(pacienteId, fecha, horaInicio, ahora = new Date()
   }
 }
 
-/** Precio de tarifa por tipo, para citas que aún no tienen pago. */
-async function precios() {
-  const { medico } = await contexto();
-  return (tipo) => medico.perfilMedico.tarifas.find((t) => t.tipoCita === tipo)?.precio ?? null;
-}
-
 /** RF10: próxima cita (activa) + historial paginado, de la más reciente a la más antigua. */
 export async function historial(pacienteId, pagina) {
   await requirePaciente(pacienteId);
   const ahora = new Date();
-  const precio = await precios();
-  const dto = (c) => citaDto(c, { ahora, precioTarifa: precio(c.tipoCita) });
+  const precio = preciosPorMedico();
+  const dto = async (c) => citaDto(c, { ahora, precioTarifa: await precio(c.medicoId, c.tipoCita) });
 
   const activa = await Cita.findOne({ pacienteId, activa: true });
-  const proxima = activa && (activa.estado === ESTADOS_CITA.PROGRAMADA || !dto(activa).vencida) ? dto(activa) : null;
+  const activaDto = activa ? await dto(activa) : null;
+  const proxima = activaDto && (activa.estado === ESTADOS_CITA.PROGRAMADA || !activaDto.vencida) ? activaDto : null;
   const filtro = { pacienteId, ...(proxima ? { _id: { $ne: activa._id } } : {}) };
   const paginacion = paginar(pagina, await Cita.countDocuments(filtro));
   const filas = paginacion.totalFilas
     ? await Cita.find(filtro).sort({ inicio: -1 }).skip(paginacion.inicio).limit(paginacion.porPagina)
     : [];
-  return { proxima, historial: filas.map(dto), paginacion };
+  return { proxima, historial: await Promise.all(filas.map(dto)), paginacion };
 }
 
 /** Cita del paciente autenticado (P3, P4, P5). */
@@ -181,6 +189,5 @@ export async function citaDelPaciente(citaId, pacienteId) {
 
 export async function detalleParaPaciente(citaId, pacienteId) {
   const cita = await citaDelPaciente(citaId, pacienteId);
-  const precio = await precios();
-  return citaDto(cita, { precioTarifa: precio(cita.tipoCita) });
+  return citaDto(cita, { precioTarifa: await preciosPorMedico()(cita.medicoId, cita.tipoCita) });
 }

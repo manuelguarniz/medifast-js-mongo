@@ -23,7 +23,8 @@ import { EstadoChip } from '../../shared/estado-chip';
           <p class="subtitulo centro">Recibimos tu constancia. El médico validará el pago antes de tu cita.</p>
           <div class="filas-dato">
             <div><span class="k">N.º de cita</span><span class="v mono">{{ numeroCita(c.numero) }}</span></div>
-            <div><span class="k">Médico</span><span class="v">Dr. {{ c.medico.nombres }} {{ c.medico.apellidos }}</span></div>
+            <div><span class="k">Médico</span><span class="v">Dr(a). {{ c.medico.nombres }} {{ c.medico.apellidos }}</span></div>
+            <div><span class="k">Especialidad</span><span class="v">{{ c.medico.especialidad }}</span></div>
             <div><span class="k">Fecha</span><span class="v">{{ fechaLarga(c.fecha, true) }}</span></div>
             <div><span class="k">Hora</span><span class="v">{{ c.horaInicio }} – {{ c.horaFin }}</span></div>
             <div><span class="k">Tipo</span><span class="v">{{ TIPO_CITA[c.tipoCita] }}</span></div>

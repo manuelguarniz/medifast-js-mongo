@@ -39,6 +39,7 @@ La primera etapa **convierte la aplicación tal como está** (mismas pantallas P
 | 2026-11-27 | Pruebas Jest + Supertest del backend (23 en verde). Prueba manual de punta a punta del API con curl: RN-01, RN-09, rango de fechas, constancia inválida, acceso a la constancia, transiciones condicionales, liberación del bloque al cancelar, reportes y Excel. |
 | 2026-11-27 | Frontend Angular 22 + Material (`frontend/`): P0–P10, guards por rol, interceptor JWT, layout responsive (barra en escritorio, menú lateral en móvil), paginador en español. Recorrido en navegador headless (paciente y médico, escritorio y móvil) sin errores de consola. |
 | 2026-11-27 | Refactor del modelo `usuarios`: los subdocumentos `paciente` y `medico` pasan a `perfilPaciente` y `perfilMedico` (decisión D1b). El modelo valida un perfil por rol. Índices renombrados (`perfilPaciente.correo`, `perfilMedico.cmp`), seed recargado. Nuevas pruebas del modelo: 28 pruebas en verde. Sin cambios en `citas` ni en el frontend (recibe DTOs planos). |
+| 2026-11-27 | Varios médicos y reserva por especialidad. Seed con 9 médicos en 7 especialidades, cada uno con su horario, tarifas y bloqueos, y 43 citas. P2 ahora pide especialidad → médico → tipo → fecha → horario, con la selección en la URL. Nuevos endpoints `GET /api/especialidades` y `GET /api/medicos`; `medicoId` obligatorio en disponibilidad y reserva. Corregido: el pago y el historial usaban la tarifa del primer médico, ahora usan la del médico de la cita. 30 pruebas en verde. |
 
 > Convención: cada cambio relevante agrega una fila con fecha (AAAA-MM-DD) y una línea de qué se hizo.
 
@@ -72,7 +73,7 @@ Leyenda: ✅ convertido · 🟡 convertido con cambios (ver nota) · ⏳ pendien
 | RF02 | Registro de paciente (DNI/CE)                                         | ✅      | Validación en Angular (reactive forms) y en Express (express-validator)                    |
 | RF03 | Pago Yape simulado con constancia                                     | ✅      | Multer + validación por firma de bytes (JPG/PNG/PDF, 5 MB)                                 |
 | RF04 | Agenda con filtros día/semana/estado                                  | ✅      |                                                                                            |
-| RF05 | Horarios disponibles según duración                                   | ✅      | Se calculan al vuelo desde `horarioSemanal` ([sección 6.1](#61-decisiones-de-diseño))                                         |
+| RF05 | Horarios disponibles según duración                                   | 🟡      | Ahora por médico, tras elegir especialidad y médico ([sección 3.1](#31-reserva-por-especialidad-y-médico)). Se calculan al vuelo desde `horarioSemanal` ([sección 6.1](#61-decisiones-de-diseño))                                         |
 | RF06 | Generar bloques desde el horario semanal                              | 🟡      | Ya no se generan ni guardan bloques: la disponibilidad se deriva ([sección 6.1](#61-decisiones-de-diseño), decisión D3)        |
 | RF07 | Login/logout por documento con acceso por rol                         | 🟡      | JWT (30 min) en lugar de sesión HTTP; guards de Angular + middleware `requireRol`          |
 | RF08 | Atendida / no asistió                                                 | ✅      |                                                                                            |
@@ -119,6 +120,25 @@ Leyenda: ✅ convertido · 🟡 convertido con cambios (ver nota) · ⏳ pendien
 | 7          | Dashboard administrativo con métricas                       | 🟡      | Agenda con indicadores + reportes P9/P10. **Pendiente:** dashboard ADMIN                                     |
 | 8          | Control de acceso por roles                                 | ✅      | PACIENTE y MEDICO (ADMIN pendiente)                                                                         |
 | 9          | Gestión de usuarios (alta, baja, modificación)              | ⏳      | **Pendiente** (depende del rol ADMIN)                                                                       |
+
+### 3.1 Reserva por especialidad y médico
+
+Medifast operaba con un solo médico ("la interfaz opera con un médico"). Ahora el consultorio tiene varios médicos y el paciente reserva así (P2):
+
+1. **Especialidad**: lista de especialidades con al menos un médico activo.
+2. **Médico**: médicos de esa especialidad, con su CMP, su horario semanal y sus tarifas. Si hay un solo médico, se elige automáticamente.
+3. **Tipo de cita, fecha y horario**: igual que antes, pero con los datos del médico elegido. La fecha inicial es el primer día en que ese médico atiende.
+
+Reglas que cambian o se precisan:
+
+| Regla | Con varios médicos |
+| ----- | ------------------ |
+| RN-02 | NUEVO / CONTROL se detecta **por médico**: un paciente atendido en Cardiología es NUEVO en Pediatría |
+| RN-03 | La tarifa y la duración son **del médico** (p. ej. Pediatría: nueva consulta de 30 min; Dermatología: 45 min = 2 bloques) |
+| RN-08 | Cada médico tiene su horario semanal (mañana, tarde o dos tramos) y sus bloqueos |
+| RN-09 | **Sin cambios**: un paciente tiene **una sola cita activa en total**, no una por médico. Se mantiene la regla de medifast; si se quisiera una por médico, el índice pasaría a `{ pacienteId, medicoId }` |
+
+La selección queda en la URL (`/paciente/reservar?especialidad=Cardiología&medico=<id>&fecha=AAAA-MM-DD`), así que recargar o volver atrás no la pierde.
 
 | Requerimiento técnico del PDF                         | Estado |
 | ----------------------------------------------------- | ------ |
@@ -392,9 +412,11 @@ Base: `/api`. Las respuestas de error tienen la forma `{ "message": "…", "erro
 | POST   | `/auth/login`                              | —        | Login por n.º de documento; devuelve `{ token, usuario }`    | RF07        |
 | POST   | `/auth/register`                           | —        | Registro de paciente                                         | RF02        |
 | GET    | `/auth/me`                                 | Ambos    | Usuario autenticado                                          | RF07        |
-| GET    | `/consultorio`                             | Ambos    | Datos del consultorio y del médico                           |             |
-| GET    | `/paciente/disponibilidad?fecha=`          | PACIENTE | Tipo, tarifa, rango de fechas, inicios y bloques del día     | RF05        |
-| POST   | `/citas`                                   | PACIENTE | Reservar `{ fecha, horaInicio }`                             | RF01        |
+| GET    | `/consultorio`                             | Ambos    | Datos del consultorio                                        |             |
+| GET    | `/especialidades`                          | Ambos    | Especialidades con médicos activos y cuántos hay             | RF05        |
+| GET    | `/medicos?especialidad=`                   | Ambos    | Médicos activos (CMP, horario semanal, tarifas)              | RF05        |
+| GET    | `/paciente/disponibilidad?medicoId=&fecha=` | PACIENTE | Tipo, tarifa, rango de fechas, inicios y bloques del médico  | RF05        |
+| POST   | `/citas`                                   | PACIENTE | Reservar `{ medicoId, fecha, horaInicio }`                   | RF01        |
 | GET    | `/citas?pagina=`                           | PACIENTE | Próxima cita + historial paginado                            | RF10        |
 | GET    | `/citas/:id`                               | PACIENTE | Detalle de su cita (P3/P4)                                   | RF15        |
 | POST   | `/citas/:id/pago`                          | PACIENTE | `multipart`: `comprobante`, `nroOperacion`                   | RF03        |
@@ -457,12 +479,15 @@ sequenceDiagram
     participant A as Angular
     participant E as Express
     participant DB as MongoDB
-    P->>A: elige fecha
-    A->>E: GET /api/paciente/disponibilidad?fecha=
+    P->>A: elige especialidad
+    A->>E: GET /api/medicos?especialidad=
+    E-->>A: médicos (horario, tarifas)
+    P->>A: elige médico y fecha
+    A->>E: GET /api/paciente/disponibilidad?medicoId=&fecha=
     E->>DB: médico + consultorio + citas activas del día
     E-->>A: tipo, tarifa, inicios libres
     P->>A: elige inicio
-    A->>E: POST /api/citas {fecha, horaInicio}
+    A->>E: POST /api/citas {medicoId, fecha, horaInicio}
     E->>DB: insert cita {estado: PENDIENTE_PAGO, activa: true, slots, expiraEn: +15 min}
     alt E11000 en {pacienteId}
         E-->>A: 409 "Ya tienes una cita activa"
@@ -567,13 +592,25 @@ npm start           # http://localhost:4200 (proxy /api → :3000)
 
 Contraseña de todas las cuentas: **`Medifast2026`**
 
-| Rol      | Documento                                       |
-| -------- | ----------------------------------------------- |
-| Médico   | DNI `10000001` (Dr. Moisés Barrantes Cabrera)   |
-| Paciente | DNI `70000001` … `70000025`                     |
-| Paciente | CE `001000026` … `001000030`                    |
+| Rol      | Documento                     |
+| -------- | ----------------------------- |
+| Médicos  | DNI `10000001` … `10000009`   |
+| Paciente | DNI `70000001` … `70000025`   |
+| Paciente | CE `001000026` … `001000030`  |
 
-El seed crea citas pasadas (atendidas, no asistió, canceladas con pago validado o rechazado) y futuras (programadas con pago por validar o validado) con fechas relativas al día de ejecución, como `02_datos_prueba.sql` de medifast.
+| DNI        | Médico                          | Especialidad                    | Horario                                        | Nuevo          | Control        |
+| ---------- | ------------------------------- | ------------------------------- | ---------------------------------------------- | -------------- | -------------- |
+| `10000001` | Moisés Barrantes Cabrera        | Medicina Interna y Reumatología | Lun a Sáb 09:00–13:00                          | 60 min · S/ 150 | 30 min · S/ 80 |
+| `10000002` | Carmen Rosa Villanueva Paredes  | Cardiología                     | Lun, Mié, Vie 15:00–19:00                      | 60 min · S/ 180 | 30 min · S/ 100 |
+| `10000003` | Jorge Luis Alvarado Sánchez     | Cardiología                     | Mar, Jue 08:00–12:00 · Sáb 08:00–11:00         | 60 min · S/ 170 | 30 min · S/ 90 |
+| `10000004` | Patricia Rojas Mendoza          | Pediatría                       | Lun a Vie 08:00–12:00                          | 30 min · S/ 120 | 30 min · S/ 70 |
+| `10000005` | Ricardo Salazar Quiroz          | Dermatología                    | Mar, Jue 14:00–18:00 · Sáb 09:00–12:00         | 45 min · S/ 140 | 30 min · S/ 80 |
+| `10000006` | Lucía Fernández Castro          | Ginecología y Obstetricia       | Lun a Jue 14:00–18:00 (un día bloqueado)       | 60 min · S/ 160 | 30 min · S/ 90 |
+| `10000007` | Andrés Paredes Ugaz             | Traumatología                   | Lun, Mié, Vie 09:00–13:00                      | 60 min · S/ 150 | 30 min · S/ 85 |
+| `10000008` | Elena Gutiérrez Lozano          | Medicina General                | Lun a Sáb 08:00–13:00 · Lun a Vie 16:00–19:00 (un tramo bloqueado) | 30 min · S/ 80 | 30 min · S/ 50 |
+| `10000009` | Víctor Chávez Ríos              | Medicina General                | Lun a Vie 14:00–20:00                          | 30 min · S/ 70 | 30 min · S/ 45 |
+
+El seed crea citas pasadas (atendidas, no asistió, canceladas con pago validado o rechazado) y futuras (programadas con pago por validar o validado) con fechas relativas al día de ejecución, como `02_datos_prueba.sql` de medifast. Las 34 citas originales son con el Dr. Barrantes; se agregan 9 con otros médicos (Cardiología, Pediatría, Dermatología, Medicina General y Traumatología). Los bloqueos se calculan relativos al día de ejecución.
 
 ---
 

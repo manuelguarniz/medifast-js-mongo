@@ -60,5 +60,34 @@ export function leerError(error: unknown): ApiError {
   return { message: 'Ocurrió un error inesperado. Inténtalo de nuevo.' };
 }
 
+const DIAS_CORTOS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+
+/** Horario semanal agrupado por tramo: ["Lun, Mié, Vie · 15:00–19:00", …]. */
+export function resumenHorario(horario: { diaSemana: number; horaInicio: string; horaFin: string }[]) {
+  const tramos = new Map<string, number[]>();
+  for (const t of horario) {
+    const clave = `${t.horaInicio}–${t.horaFin}`;
+    tramos.set(clave, [...(tramos.get(clave) ?? []), t.diaSemana]);
+  }
+  return [...tramos].map(([horas, dias]) => {
+    const orden = [...new Set(dias)].sort();
+    const consecutivos = orden.length > 2 && orden.every((d, i) => i === 0 || d === orden[i - 1] + 1);
+    const texto = consecutivos ? `${DIAS_CORTOS[orden[0] - 1]} a ${DIAS_CORTOS[orden.at(-1)! - 1]}` : orden.map((d) => DIAS_CORTOS[d - 1]).join(', ');
+    return `${texto} · ${horas}`;
+  });
+}
+
+/** Ícono de Material Symbols para una especialidad. */
+export function iconoEspecialidad(nombre: string) {
+  const n = nombre.toLowerCase();
+  if (n.includes('cardio')) return 'cardiology';
+  if (n.includes('pediat')) return 'child_care';
+  if (n.includes('derma')) return 'dermatology';
+  if (n.includes('gineco') || n.includes('obstet')) return 'pregnant_woman';
+  if (n.includes('trauma')) return 'orthopedics';
+  if (n.includes('interna')) return 'stethoscope';
+  return 'medical_services';
+}
+
 /** Etiqueta del tipo de cita aceptando valores sin tipo (contextos de plantilla `let c`). */
 export const tipoCita = (t: string) => TIPO_CITA[t as TipoCita] ?? t;

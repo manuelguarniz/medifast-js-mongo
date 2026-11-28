@@ -22,7 +22,7 @@ router.get('/', soloPaciente, async (req, res) => {
 
 /** RF01: reservar. */
 router.post('/', soloPaciente, validate(reglasReserva), async (req, res) => {
-  res.status(201).json(await reservaService.reservar(req.usuario.id, req.body.fecha, req.body.horaInicio));
+  res.status(201).json(await reservaService.reservar(req.usuario.id, req.body.medicoId, req.body.fecha, req.body.horaInicio));
 });
 
 router.get('/:id', soloPaciente, validate(reglasId), async (req, res) => {

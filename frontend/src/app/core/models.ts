@@ -56,6 +56,21 @@ export interface Paginacion {
 
 export interface Bloque { horaInicio: string; horaFin: string; libre: boolean; ocupado: boolean; bloqueado: boolean }
 
+export interface Tarifa { tipoCita: TipoCita; duracionMin: number; precio: number }
+
+export interface Especialidad { nombre: string; medicos: number }
+
+/** Médico para elegir en P2 (GET /api/medicos). */
+export interface MedicoResumen {
+  id: string;
+  nombres: string;
+  apellidos: string;
+  especialidad: string;
+  cmp: string;
+  tarifas: Tarifa[];
+  horarioSemanal: HorarioSemanal[];
+}
+
 export interface Disponibilidad {
   tipoCita: TipoCita;
   duracionMin: number;
@@ -68,7 +83,7 @@ export interface Disponibilidad {
   bloques: Bloque[];
   diasAtencion: number[];
   fechasBloqueadas: string[];
-  medico: { id: string; nombres: string; apellidos: string; especialidad: string };
+  medico: MedicoResumen;
   citaActiva: Cita | null;
 }
 
@@ -122,7 +137,6 @@ export interface Perfil {
 
 export interface InfoConsultorio {
   consultorio: { nombre: string; direccion?: string; telefono?: string };
-  medico: { id: string; nombres: string; apellidos: string; especialidad: string; cmp: string; horarioSemanal: HorarioSemanal[] };
   yapeNumero: string;
 }
 

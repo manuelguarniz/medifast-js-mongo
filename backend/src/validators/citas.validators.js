@@ -4,6 +4,7 @@ import { FECHA_RE, HORA_RE } from '../utils/fechas.js';
 export const reglasId = [param('id').isMongoId().withMessage('Identificador inválido.')];
 
 export const reglasReserva = [
+  body('medicoId').isMongoId().withMessage('Selecciona un médico.'),
   body('fecha').matches(FECHA_RE).withMessage('Selecciona una fecha.'),
   body('horaInicio').matches(HORA_RE).withMessage('Selecciona un horario.'),
 ];

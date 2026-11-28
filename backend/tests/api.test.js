@@ -42,9 +42,19 @@ describe('API: validación, JWT y roles (sin base de datos)', () => {
     await request(app).get('/api/medico/agenda').set('Authorization', `Bearer ${tokenPaciente}`).expect(403);
   });
 
-  test('reservar sin fecha ni hora → 400', async () => {
+  test('reservar sin médico, fecha ni hora → 400', async () => {
     const res = await request(app).post('/api/citas').set('Authorization', `Bearer ${tokenPaciente}`).send({}).expect(400);
-    expect(res.body.errors).toEqual({ fecha: 'Selecciona una fecha.', horaInicio: 'Selecciona un horario.' });
+    expect(res.body.errors).toEqual({ medicoId: 'Selecciona un médico.', fecha: 'Selecciona una fecha.', horaInicio: 'Selecciona un horario.' });
+  });
+
+  test('disponibilidad exige un médico válido → 400', async () => {
+    const res = await request(app).get('/api/paciente/disponibilidad?medicoId=abc').set('Authorization', `Bearer ${tokenPaciente}`).expect(400);
+    expect(res.body.errors).toEqual({ medicoId: 'Selecciona un médico.' });
+  });
+
+  test('catálogo de especialidades y médicos exige sesión → 401', async () => {
+    await request(app).get('/api/especialidades').expect(401);
+    await request(app).get('/api/medicos?especialidad=Cardiología').expect(401);
   });
 
   test('ruta inexistente → 404 JSON', async () => {

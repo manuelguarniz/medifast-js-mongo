@@ -51,6 +51,8 @@ const MAXIMO = 5 * 1024 * 1024;
             <section class="tarjeta">
               <h2>Cita N.º {{ numeroCita(c.numero) }}</h2>
               <div class="filas-dato">
+                <div><span class="k">Médico</span><span class="v">Dr(a). {{ c.medico.nombres }} {{ c.medico.apellidos }}</span></div>
+                <div><span class="k">Especialidad</span><span class="v">{{ c.medico.especialidad }}</span></div>
                 <div><span class="k">Fecha</span><span class="v">{{ fechaLarga(c.fecha) }}</span></div>
                 <div><span class="k">Hora</span><span class="v">{{ c.horaInicio }} – {{ c.horaFin }}</span></div>
                 <div><span class="k">Tipo</span><span class="v">{{ TIPO_CITA[c.tipoCita] }}</span></div>

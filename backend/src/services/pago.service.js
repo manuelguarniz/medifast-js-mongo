@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import Cita from '../models/Cita.js';
 import { CANCELADA_POR, ESTADOS_CITA, ESTADOS_PAGO } from '../models/enums.js';
 import { citaDelPaciente } from './reserva.service.js';
-import { contexto, tarifa } from './consultorio.service.js';
+import { contextoDeMedico, tarifa } from './consultorio.service.js';
 import { citaDto } from './citaVista.js';
 import { AppError, badRequest, conflict } from '../utils/errores.js';
 import env from '../config/env.js';
@@ -51,7 +51,7 @@ function verificarPendiente(cita, ahora) {
 /** Datos de P3: cita, monto, segundos restantes y número de Yape de ejemplo. */
 export async function paraPagar(citaId, pacienteId) {
   const cita = await citaDelPaciente(citaId, pacienteId);
-  const { medico } = await contexto();
+  const { medico } = await contextoDeMedico(cita.medicoId);
   return { cita: citaDto(cita, { precioTarifa: tarifa(medico, cita.tipoCita).precio }), yapeNumero: env.yapeNumero };
 }
 
@@ -62,12 +62,15 @@ export async function registrarPago(citaId, pacienteId, nroOperacion, archivo, a
   const { errors, firma, operacion } = validarPago(archivo, nroOperacion);
   if (Object.keys(errors).length) throw badRequest('Revisa los datos del pago.', { errors });
 
+  // El monto es la tarifa del médico de la cita (RN-03). Se lee antes de guardar el archivo.
+  const { medico } = await contextoDeMedico(cita.medicoId);
+  const monto = tarifa(medico, cita.tipoCita).precio;
+
   const carpeta = path.resolve(env.uploadsDir);
   await fs.mkdir(carpeta, { recursive: true });
   const ruta = path.join(carpeta, `${randomUUID()}${firma.ext}`);
   await fs.writeFile(ruta, archivo.buffer, { flag: 'wx' });
 
-  const { medico } = await contexto();
   const actualizada = await Cita.findOneAndUpdate(
     { _id: cita._id, estado: ESTADOS_CITA.PENDIENTE_PAGO, expiraEn: { $gt: ahora }, pago: { $exists: false } },
     {
@@ -76,7 +79,7 @@ export async function registrarPago(citaId, pacienteId, nroOperacion, archivo, a
         activa: true,
         pago: {
           metodo: 'YAPE_SIMULADO',
-          monto: tarifa(medico, cita.tipoCita).precio,
+          monto,
           nroOperacion: operacion,
           comprobanteRuta: path.relative(process.cwd(), ruta).split(path.sep).join('/'),
           comprobanteTipo: firma.tipo,

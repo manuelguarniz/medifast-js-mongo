@@ -1,7 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import { HttpClient, HttpParams, HttpResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
-import { Agenda, Cita, DetalleCita, Disponibilidad, InfoConsultorio, Paginacion, Perfil, ReporteCitas, ReportePagos } from './models';
+import { Agenda, Cita, DetalleCita, Disponibilidad, Especialidad, InfoConsultorio, MedicoResumen, Paginacion, Perfil, ReporteCitas, ReportePagos } from './models';
 
 const parametros = (p: Record<string, string | number | null | undefined>) =>
   new HttpParams({ fromObject: Object.fromEntries(Object.entries(p).filter(([, v]) => v != null && v !== '')) as Record<string, string> });
@@ -15,10 +15,13 @@ export class ApiService {
   }
 
   consultorio = () => this.get<InfoConsultorio>('/api/consultorio');
+  especialidades = () => this.get<Especialidad[]>('/api/especialidades');
+  medicos = (especialidad: string) => this.get<MedicoResumen[]>('/api/medicos', { especialidad });
 
   // Paciente
-  disponibilidad = (fecha?: string) => this.get<Disponibilidad>('/api/paciente/disponibilidad', { fecha });
-  reservar = (fecha: string, horaInicio: string) => firstValueFrom(this.http.post<Cita>('/api/citas', { fecha, horaInicio }));
+  disponibilidad = (medicoId: string, fecha?: string) => this.get<Disponibilidad>('/api/paciente/disponibilidad', { medicoId, fecha });
+  reservar = (medicoId: string, fecha: string, horaInicio: string) =>
+    firstValueFrom(this.http.post<Cita>('/api/citas', { medicoId, fecha, horaInicio }));
   misCitas = (pagina = 1) => this.get<{ proxima: Cita | null; historial: Cita[]; paginacion: Paginacion }>('/api/citas', { pagina });
   cita = (id: string) => this.get<{ cita: Cita; yapeNumero: string }>(`/api/citas/${id}`);
   pagar = (id: string, comprobante: File, nroOperacion: string) => {

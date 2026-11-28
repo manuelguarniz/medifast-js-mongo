@@ -10,9 +10,13 @@ import * as reservaService from '../services/reserva.service.js';
 const router = Router();
 router.use(auth, requireRol(ROLES.PACIENTE));
 
-router.get('/disponibilidad', validate([query('fecha').optional().isString()]), async (req, res) => {
-  res.json(await reservaService.disponibilidad(req.usuario.id, req.query.fecha));
-});
+router.get(
+  '/disponibilidad',
+  validate([query('medicoId').isMongoId().withMessage('Selecciona un médico.'), query('fecha').optional().isString()]),
+  async (req, res) => {
+    res.json(await reservaService.disponibilidad(req.usuario.id, req.query.medicoId, req.query.fecha));
+  },
+);
 
 router.get('/perfil', async (req, res) => {
   res.json(await pacienteService.perfil(req.usuario.id));
