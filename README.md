@@ -38,6 +38,7 @@ La primera etapa **convierte la aplicación tal como está** (mismas pantallas P
 | 2026-11-27 | Backend Express (`backend/`): conexión a MongoDB Atlas con `DB_USER`, `DB_PASSWORD`, `DB_HOST` y `DB_NAME`; modelos Mongoose con índices únicos parciales (RN-01, RN-09); JWT + bcrypt + bloqueo tras 5 intentos; reserva, pago con constancia, gestión del médico, reportes con Excel, PDF de confirmación; job de vencimiento (RF16); seed equivalente a `02_datos_prueba.sql` (34 citas). |
 | 2026-11-27 | Pruebas Jest + Supertest del backend (23 en verde). Prueba manual de punta a punta del API con curl: RN-01, RN-09, rango de fechas, constancia inválida, acceso a la constancia, transiciones condicionales, liberación del bloque al cancelar, reportes y Excel. |
 | 2026-11-27 | Frontend Angular 22 + Material (`frontend/`): P0–P10, guards por rol, interceptor JWT, layout responsive (barra en escritorio, menú lateral en móvil), paginador en español. Recorrido en navegador headless (paciente y médico, escritorio y móvil) sin errores de consola. |
+| 2026-11-27 | Refactor del modelo `usuarios`: los subdocumentos `paciente` y `medico` pasan a `perfilPaciente` y `perfilMedico` (decisión D1b). El modelo valida un perfil por rol. Índices renombrados (`perfilPaciente.correo`, `perfilMedico.cmp`), seed recargado. Nuevas pruebas del modelo: 28 pruebas en verde. Sin cambios en `citas` ni en el frontend (recibe DTOs planos). |
 
 > Convención: cada cambio relevante agrega una fila con fecha (AAAA-MM-DD) y una línea de qué se hizo.
 
@@ -192,8 +193,9 @@ flowchart TB
 
 | #  | Decisión                                                                                                                                                                                                          | Motivo                                                                                                                                       |
 | -- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| D1 | **Una colección `usuarios`** con los datos de login y un subdocumento `paciente` o `medico` según el rol (en SQL: `usuario`, `paciente`, `medico`)                                                               | El login y el perfil se leen juntos; la relación es 1:1 y el subdocumento nunca crece sin límite                                            |
-| D2 | **El médico embebe** `tarifas`, `horarioSemanal` y `bloqueos` (en SQL: `tarifa`, `horario_semanal`, `horario.bloqueado`)                                                                                         | Son pocos elementos, siempre se leen con el médico y no se consultan por separado                                                           |
+| D1 | **Una colección `usuarios`** con los datos de login y un perfil embebido según el rol: `perfilPaciente` o `perfilMedico` (en SQL: `usuario`, `paciente`, `medico`)                                                               | El login y el perfil se leen juntos; la relación es 1:1 y el subdocumento nunca crece sin límite                                            |
+| D1b | **Nombres `perfilPaciente` / `perfilMedico`** (antes `paciente` / `medico`). El esquema exige el perfil de su rol y rechaza el del otro rol                                                          | Evita la lectura redundante `medico.medico.tarifas` y deja explícito qué perfil (y qué resultado esperado) corresponde a cada rol |
+| D2 | **`perfilMedico` embebe** `tarifas`, `horarioSemanal` y `bloqueos` (en SQL: `tarifa`, `horario_semanal`, `horario.bloqueado`)                                                                                         | Son pocos elementos, siempre se leen con el médico y no se consultan por separado                                                           |
 | D3 | **No hay colección de bloques** (en SQL: `horario` + `cita_horario`). La disponibilidad se calcula como *horario semanal − bloqueos − slots de citas activas*                                                     | Evita generar y sincronizar miles de documentos (RF06). El cálculo es por día y médico: 8 bloques como máximo con el horario por defecto    |
 | D4 | **La cita guarda `slots`**: un array con el instante de inicio (Date UTC) de cada bloque de 30 min que ocupa (1 = CONTROL, 2 = NUEVO)                                                                             | Permite garantizar RN-01 con un índice único multikey ([sección 7](#7-reglas-de-negocio-y-cómo-se-garantizan))                                                                                  |
 | D5 | **Campo `activa`** (true si `PENDIENTE_PAGO` o `PROGRAMADA`), mantenido por el servicio en cada cambio de estado                                                                                                 | Reemplaza las columnas generadas `paciente_activo` y `horario_activo`; los índices únicos parciales filtran por `activa: true`              |
@@ -211,11 +213,11 @@ flowchart TB
 | ------------------ | ------------------------------------------------------- |
 | `consultorio`      | colección `consultorios`                                |
 | `usuario`          | colección `usuarios` (raíz)                             |
-| `paciente`         | `usuarios.paciente` (subdocumento)                      |
-| `medico`           | `usuarios.medico` (subdocumento)                        |
-| `tarifa`           | `usuarios.medico.tarifas[]`                             |
-| `horario_semanal`  | `usuarios.medico.horarioSemanal[]`                      |
-| `horario`          | — (derivado). `bloqueado` → `usuarios.medico.bloqueos[]` |
+| `paciente`         | `usuarios.perfilPaciente` (subdocumento)                |
+| `medico`           | `usuarios.perfilMedico` (subdocumento)                  |
+| `tarifa`           | `usuarios.perfilMedico.tarifas[]`                           |
+| `horario_semanal`  | `usuarios.perfilMedico.horarioSemanal[]`                      |
+| `horario`          | — (derivado). `bloqueado` → `usuarios.perfilMedico.bloqueos[]` |
 | `cita`             | colección `citas`                                       |
 | `cita_horario`     | `citas.slots[]` + `citas.activa`                        |
 | `pago`             | `citas.pago` (subdocumento)                             |
@@ -249,8 +251,8 @@ erDiagram
         bool activo
         string nombres
         string apellidos
-        object paciente "fechaNacimiento, celular, correo (único)"
-        object medico "consultorioId, cmp (único), especialidad, tarifas[], horarioSemanal[], bloqueos[]"
+        object perfilPaciente "fechaNacimiento, celular, correo (único)"
+        object perfilMedico "consultorioId, cmp (único), especialidad, tarifas[], horarioSemanal[], bloqueos[]"
     }
     CITAS {
         ObjectId _id
@@ -283,7 +285,7 @@ erDiagram
   tipoDocumento: "DNI", numeroDocumento: "10000001",
   passwordHash: "$2a$10$...", rol: "MEDICO", activo: true,
   nombres: "Moisés", apellidos: "Barrantes Cabrera",
-  medico: {
+  perfilMedico: {
     consultorioId: ObjectId("..."), cmp: "000001",
     especialidad: "Medicina Interna y Reumatología",
     tarifas: [
@@ -300,7 +302,7 @@ erDiagram
 {
   tipoDocumento: "DNI", numeroDocumento: "70000001", passwordHash: "...", rol: "PACIENTE", activo: true,
   nombres: "Lucía", apellidos: "Ramírez Torres",
-  paciente: { fechaNacimiento: ISODate("1985-03-12"), celular: "987000001", correo: "lucia.ramirez@correo.test" }
+  perfilPaciente: { fechaNacimiento: ISODate("1985-03-12"), celular: "987000001", correo: "lucia.ramirez@correo.test" }
 }
 
 // citas
@@ -327,8 +329,8 @@ erDiagram
 | Colección      | Índice                                         | Opciones                                   | Para                                   |
 | -------------- | ---------------------------------------------- | ------------------------------------------ | -------------------------------------- |
 | `usuarios`     | `{ numeroDocumento: 1 }`                       | `unique`                                   | RN-12, login                           |
-| `usuarios`     | `{ "paciente.correo": 1 }`                     | `unique`, parcial `paciente.correo` existe | RN-12                                  |
-| `usuarios`     | `{ "medico.cmp": 1 }`                          | `unique`, parcial `medico.cmp` existe      | CMP único                              |
+| `usuarios`     | `{ "perfilPaciente.correo": 1 }`               | `unique`, parcial `perfilPaciente.correo` existe | RN-12                                  |
+| `usuarios`     | `{ "perfilMedico.cmp": 1 }`                    | `unique`, parcial `perfilMedico.cmp` existe | CMP único                              |
 | `consultorios` | `{ nombre: 1 }`                                | `unique`                                   |                                        |
 | `citas`        | `{ numero: 1 }`                                | `unique`                                   | N.º de cita                            |
 | `citas`        | `{ medicoId: 1, slots: 1 }`                    | `unique`, parcial `{ activa: true }`       | **RN-01** un bloque, una cita activa   |
@@ -358,7 +360,7 @@ Las reglas son las de medifast (ver la [sección 5 de su README](../medifast/REA
 | RN-09 | Índice único parcial `{pacienteId}` con `activa: true`                                                                                                                            |
 | RN-10 | Sin datos clínicos                                                                                                                                                                |
 | RN-11 | multer (límite 10 MB) + validación de 5 MB y de la firma real del archivo                                                                                                        |
-| RN-12 | Índices únicos en `numeroDocumento` y `paciente.correo`; el documento no se expone en el `PUT` de perfil                                                                          |
+| RN-12 | Índices únicos en `numeroDocumento` y `perfilPaciente.correo`; el documento no se expone en el `PUT` de perfil                                                                          |
 | RN-13 | Solo `PATCH /api/medico/citas/:id/cancelar` (rol MEDICO) cancela; la observación es obligatoria                                                                                   |
 | RN-14 | `atendida` / `no-asistio` exigen `inicio <= ahora`                                                                                                                                |
 
@@ -581,6 +583,7 @@ El seed crea citas pasadas (atendidas, no asistió, canceladas con pago validado
 cd backend && npm test
 ```
 
+- Modelo `Usuario`: cada rol exige su perfil (`perfilPaciente` / `perfilMedico`) y rechaza el del otro rol.
 - Unitarias de reglas puras: cálculo de slots e inicios disponibles (RN-08, RF05), detección de firma de archivo (RN-11), fechas en zona Lima, paginación, validadores de registro (RF02).
 - Integración con Supertest (sin base de datos): validación de login, registro y reserva (400), rutas protegidas sin token o con token inválido (401), rol incorrecto (403) y ruta inexistente (404).
 

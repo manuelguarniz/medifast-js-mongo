@@ -16,7 +16,7 @@ export function usuarioPublico(usuario) {
     numeroDocumento: usuario.numeroDocumento,
     nombres: usuario.nombres,
     apellidos: usuario.apellidos,
-    especialidad: usuario.medico?.especialidad,
+    especialidad: usuario.perfilMedico?.especialidad,
   };
 }
 

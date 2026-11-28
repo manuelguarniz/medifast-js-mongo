@@ -4,8 +4,8 @@ import { FECHA_RE, HORA_RE } from '../utils/fechas.js';
 
 const { Schema } = mongoose;
 
-/** Datos administrativos del paciente (RN-10: sin información clínica). */
-const pacienteSchema = new Schema(
+/** Perfil del paciente: datos administrativos (RN-10: sin información clínica). */
+const perfilPacienteSchema = new Schema(
   {
     fechaNacimiento: { type: Date, required: true },
     celular: { type: String, required: true, match: /^9\d{8}$/ },
@@ -43,7 +43,8 @@ const bloqueoSchema = new Schema(
   { _id: false },
 );
 
-const medicoSchema = new Schema(
+/** Perfil del médico: datos profesionales y configuración de su agenda. */
+const perfilMedicoSchema = new Schema(
   {
     consultorioId: { type: Schema.Types.ObjectId, ref: 'Consultorio', required: true },
     cmp: { type: String, required: true, trim: true, maxlength: 10 },
@@ -65,25 +66,33 @@ const usuarioSchema = new Schema(
     activo: { type: Boolean, default: true },
     nombres: { type: String, required: true, trim: true, maxlength: 100 },
     apellidos: { type: String, required: true, trim: true, maxlength: 100 },
-    paciente: { type: pacienteSchema, default: undefined },
-    medico: { type: medicoSchema, default: undefined },
+    /** Solo en rol PACIENTE. */
+    perfilPaciente: { type: perfilPacienteSchema, default: undefined },
+    /** Solo en rol MEDICO. */
+    perfilMedico: { type: perfilMedicoSchema, default: undefined },
   },
   { timestamps: true, collection: 'usuarios' },
 );
 
 usuarioSchema.index({ numeroDocumento: 1 }, { unique: true });
 usuarioSchema.index(
-  { 'paciente.correo': 1 },
-  { unique: true, partialFilterExpression: { 'paciente.correo': { $exists: true } } },
+  { 'perfilPaciente.correo': 1 },
+  { unique: true, partialFilterExpression: { 'perfilPaciente.correo': { $exists: true } } },
 );
-usuarioSchema.index({ 'medico.cmp': 1 }, { unique: true, partialFilterExpression: { 'medico.cmp': { $exists: true } } });
+usuarioSchema.index(
+  { 'perfilMedico.cmp': 1 },
+  { unique: true, partialFilterExpression: { 'perfilMedico.cmp': { $exists: true } } },
+);
 
 usuarioSchema.pre('validate', function validarDocumentoYPerfil(next) {
   const doc = this.numeroDocumento ?? '';
   const valido = this.tipoDocumento === 'DNI' ? /^\d{8}$/.test(doc) : /^[0-9A-Z]{9,12}$/.test(doc);
   if (!valido) this.invalidate('numeroDocumento', 'Número de documento inválido.');
-  if (this.rol === ROLES.PACIENTE && !this.paciente) this.invalidate('paciente', 'Faltan los datos del paciente.');
-  if (this.rol === ROLES.MEDICO && !this.medico) this.invalidate('medico', 'Faltan los datos del médico.');
+  if (this.rol === ROLES.PACIENTE && !this.perfilPaciente) this.invalidate('perfilPaciente', 'Faltan los datos del paciente.');
+  if (this.rol === ROLES.MEDICO && !this.perfilMedico) this.invalidate('perfilMedico', 'Faltan los datos del médico.');
+  // Un perfil por rol: un usuario no mezcla datos de paciente y de médico.
+  if (this.rol === ROLES.PACIENTE && this.perfilMedico) this.invalidate('perfilMedico', 'Un paciente no tiene perfil de médico.');
+  if (this.rol === ROLES.MEDICO && this.perfilPaciente) this.invalidate('perfilPaciente', 'Un médico no tiene perfil de paciente.');
   next();
 });
 

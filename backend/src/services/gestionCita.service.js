@@ -41,7 +41,7 @@ export async function agenda(medicoId, { vista, fecha, estado }) {
       programadas: contar((c) => c.estado === PROGRAMADA),
       atendidas: contar((c) => c.estado === ATENDIDA),
     },
-    horarioSemanal: medico.medico.horarioSemanal,
+    horarioSemanal: medico.perfilMedico.horarioSemanal,
   };
 }
 
@@ -72,11 +72,11 @@ function acciones(cita, ahora = new Date()) {
 export async function detalle(citaId, medicoId) {
   const cita = await citaDelMedico(citaId, medicoId);
   const { medico } = await contextoDeMedico(medicoId);
-  const precio = medico.medico.tarifas.find((t) => t.tipoCita === cita.tipoCita)?.precio;
-  const paciente = await Usuario.findById(cita.pacienteId, { 'paciente.celular': 1, 'paciente.correo': 1 }).lean();
+  const precio = medico.perfilMedico.tarifas.find((t) => t.tipoCita === cita.tipoCita)?.precio;
+  const paciente = await Usuario.findById(cita.pacienteId, { 'perfilPaciente.celular': 1, 'perfilPaciente.correo': 1 }).lean();
   return {
     ...citaDto(cita, { precioTarifa: precio }),
-    contacto: { celular: paciente?.paciente?.celular, correo: paciente?.paciente?.correo },
+    contacto: { celular: paciente?.perfilPaciente?.celular, correo: paciente?.perfilPaciente?.correo },
     iniciada: iniciada(cita),
     acciones: acciones(cita),
   };

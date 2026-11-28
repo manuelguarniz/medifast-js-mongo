@@ -11,7 +11,7 @@ import env from '../config/env.js';
 export async function contexto() {
   const medico = await Usuario.findOne({ rol: ROLES.MEDICO, activo: true }).sort({ createdAt: 1, _id: 1 });
   if (!medico) throw new AppError(503, 'No hay un médico activo configurado.');
-  const consultorio = await Consultorio.findById(medico.medico.consultorioId);
+  const consultorio = await Consultorio.findById(medico.perfilMedico.consultorioId);
   if (!consultorio) throw new AppError(503, 'El médico no tiene un consultorio configurado.');
   return { medico, consultorio };
 }
@@ -19,12 +19,12 @@ export async function contexto() {
 export async function contextoDeMedico(medicoId) {
   const medico = await Usuario.findOne({ _id: medicoId, rol: ROLES.MEDICO });
   if (!medico) throw new AppError(404, 'No se encontró el médico.');
-  const consultorio = await Consultorio.findById(medico.medico.consultorioId);
+  const consultorio = await Consultorio.findById(medico.perfilMedico.consultorioId);
   return { medico, consultorio };
 }
 
 export function tarifa(medico, tipoCita) {
-  const encontrada = medico.medico.tarifas.find((t) => t.tipoCita === tipoCita);
+  const encontrada = medico.perfilMedico.tarifas.find((t) => t.tipoCita === tipoCita);
   if (!encontrada) throw new AppError(500, 'No se encontró la tarifa para el tipo de cita.');
   return encontrada;
 }
@@ -38,9 +38,9 @@ export async function info() {
       id: String(medico._id),
       nombres: medico.nombres,
       apellidos: medico.apellidos,
-      especialidad: medico.medico.especialidad,
-      cmp: medico.medico.cmp,
-      horarioSemanal: medico.medico.horarioSemanal,
+      especialidad: medico.perfilMedico.especialidad,
+      cmp: medico.perfilMedico.cmp,
+      horarioSemanal: medico.perfilMedico.horarioSemanal,
     },
     yapeNumero: env.yapeNumero,
   };

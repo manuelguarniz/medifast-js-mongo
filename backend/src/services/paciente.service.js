@@ -19,7 +19,7 @@ function traducirDuplicado(error) {
   if (error?.code !== 11000) return error;
   const clave = Object.keys(error.keyPattern ?? {})[0] ?? '';
   if (clave === 'numeroDocumento') return documentoDuplicado();
-  if (clave === 'paciente.correo') return correoDuplicado();
+  if (clave === 'perfilPaciente.correo') return correoDuplicado();
   return error;
 }
 
@@ -28,7 +28,7 @@ export async function registrar(dto) {
   const numeroDocumento = normalizarDocumento(dto.numeroDocumento);
   const correo = normalizarCorreo(dto.correo);
   if (await Usuario.exists({ numeroDocumento })) throw documentoDuplicado();
-  if (await Usuario.exists({ 'paciente.correo': correo })) throw correoDuplicado();
+  if (await Usuario.exists({ 'perfilPaciente.correo': correo })) throw correoDuplicado();
   try {
     const usuario = await Usuario.create({
       tipoDocumento: dto.tipoDocumento,
@@ -37,7 +37,7 @@ export async function registrar(dto) {
       rol: ROLES.PACIENTE,
       nombres: normalizarEspacios(dto.nombres),
       apellidos: normalizarEspacios(dto.apellidos),
-      paciente: { fechaNacimiento: new Date(`${dto.fechaNacimiento}T00:00:00Z`), celular: dto.celular.trim(), correo },
+      perfilPaciente: { fechaNacimiento: new Date(`${dto.fechaNacimiento}T00:00:00Z`), celular: dto.celular.trim(), correo },
     });
     logger.auditoria('REGISTRO', `documento=${numeroDocumento}`);
     return usuarioPublico(usuario);
@@ -52,9 +52,9 @@ function perfilDto(usuario) {
     numeroDocumento: usuario.numeroDocumento,
     nombres: usuario.nombres,
     apellidos: usuario.apellidos,
-    fechaNacimiento: usuario.paciente.fechaNacimiento.toISOString().slice(0, 10),
-    celular: usuario.paciente.celular,
-    correo: usuario.paciente.correo,
+    fechaNacimiento: usuario.perfilPaciente.fechaNacimiento.toISOString().slice(0, 10),
+    celular: usuario.perfilPaciente.celular,
+    correo: usuario.perfilPaciente.correo,
   };
 }
 
@@ -72,12 +72,12 @@ export async function perfil(id) {
 export async function actualizar(id, dto) {
   const usuario = await requirePaciente(id);
   const correo = normalizarCorreo(dto.correo);
-  if (await Usuario.exists({ 'paciente.correo': correo, _id: { $ne: usuario._id } })) throw correoDuplicado();
+  if (await Usuario.exists({ 'perfilPaciente.correo': correo, _id: { $ne: usuario._id } })) throw correoDuplicado();
   usuario.nombres = normalizarEspacios(dto.nombres);
   usuario.apellidos = normalizarEspacios(dto.apellidos);
-  usuario.paciente.fechaNacimiento = new Date(`${dto.fechaNacimiento}T00:00:00Z`);
-  usuario.paciente.celular = dto.celular.trim();
-  usuario.paciente.correo = correo;
+  usuario.perfilPaciente.fechaNacimiento = new Date(`${dto.fechaNacimiento}T00:00:00Z`);
+  usuario.perfilPaciente.celular = dto.celular.trim();
+  usuario.perfilPaciente.correo = correo;
   try {
     await usuario.save();
   } catch (error) {

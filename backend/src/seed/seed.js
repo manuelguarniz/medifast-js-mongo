@@ -148,7 +148,7 @@ async function seed() {
     rol: ROLES.MEDICO,
     nombres: 'Moisés',
     apellidos: 'Barrantes Cabrera',
-    medico: { consultorioId: consultorio._id, cmp: '000001', especialidad: 'Medicina Interna y Reumatología', tarifas, horarioSemanal, bloqueos: [] },
+    perfilMedico: { consultorioId: consultorio._id, cmp: '000001', especialidad: 'Medicina Interna y Reumatología', tarifas, horarioSemanal, bloqueos: [] },
   });
 
   const pacientes = await Usuario.insertMany(
@@ -159,7 +159,7 @@ async function seed() {
       rol: ROLES.PACIENTE,
       nombres,
       apellidos,
-      paciente: {
+      perfilPaciente: {
         fechaNacimiento: new Date(`${nacimiento}T00:00:00Z`),
         celular: `987${String(i + 1).padStart(6, '0')}`,
         correo: `${nombres}.${apellidos.split(' ')[0]}@correo.test`
@@ -228,7 +228,7 @@ async function seed() {
       observacion,
       canceladaPor,
       paciente: { nombres: paciente.nombres, apellidos: paciente.apellidos, tipoDocumento: paciente.tipoDocumento, numeroDocumento: paciente.numeroDocumento },
-      medico: { nombres: medico.nombres, apellidos: medico.apellidos, especialidad: medico.medico.especialidad },
+      medico: { nombres: medico.nombres, apellidos: medico.apellidos, especialidad: medico.perfilMedico.especialidad },
       pago,
     });
     cita.activa = ESTADOS_ACTIVOS.includes(estado);

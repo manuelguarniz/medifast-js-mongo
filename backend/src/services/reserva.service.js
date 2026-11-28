@@ -42,17 +42,17 @@ async function requirePaciente(pacienteId) {
 
 /** Bloques del día marcados (libres, ocupados por citas activas o bloqueados). */
 async function bloquesMarcados(medico, consultorio, fecha) {
-  const bloques = bloquesDelDia(medico.medico.horarioSemanal, fecha, consultorio.minutosBloque);
+  const bloques = bloquesDelDia(medico.perfilMedico.horarioSemanal, fecha, consultorio.minutosBloque);
   const activas = await Cita.find({ medicoId: medico._id, fecha, activa: true }, { slots: 1 }).lean();
   const horasOcupadas = activas.flatMap((c) => c.slots.map((s) => horaLima(s)));
-  return marcarBloques(bloques, fecha, medico.medico.bloqueos, horasOcupadas);
+  return marcarBloques(bloques, fecha, medico.perfilMedico.bloqueos, horasOcupadas);
 }
 
 /** Días de la semana con atención y fechas bloqueadas todo el día, para el calendario de P2. */
 function calendario(medico) {
   return {
-    diasAtencion: [...new Set(medico.medico.horarioSemanal.map((t) => t.diaSemana))].sort(),
-    fechasBloqueadas: medico.medico.bloqueos.filter((b) => !b.horaInicio || !b.horaFin).map((b) => b.fecha),
+    diasAtencion: [...new Set(medico.perfilMedico.horarioSemanal.map((t) => t.diaSemana))].sort(),
+    fechasBloqueadas: medico.perfilMedico.bloqueos.filter((b) => !b.horaInicio || !b.horaFin).map((b) => b.fecha),
   };
 }
 
@@ -85,7 +85,7 @@ export async function disponibilidad(pacienteId, fechaPedida) {
     inicios,
     bloques,
     ...calendario(medico),
-    medico: { id: String(medico._id), nombres: medico.nombres, apellidos: medico.apellidos, especialidad: medico.medico.especialidad },
+    medico: { id: String(medico._id), nombres: medico.nombres, apellidos: medico.apellidos, especialidad: medico.perfilMedico.especialidad },
     citaActiva: activa ? citaDto(activa, { precioTarifa: tarifa(medico, activa.tipoCita).precio }) : null,
   };
 }
@@ -136,7 +136,7 @@ export async function reservar(pacienteId, fecha, horaInicio, ahora = new Date()
         tipoDocumento: paciente.tipoDocumento,
         numeroDocumento: paciente.numeroDocumento,
       },
-      medico: { nombres: medico.nombres, apellidos: medico.apellidos, especialidad: medico.medico.especialidad },
+      medico: { nombres: medico.nombres, apellidos: medico.apellidos, especialidad: medico.perfilMedico.especialidad },
     });
     logger.auditoria('RESERVA', `cita=${cita.numero}`);
     return citaDto(cita, { ahora, precioTarifa: tarifa(medico, tipo).precio });
@@ -151,7 +151,7 @@ export async function reservar(pacienteId, fecha, horaInicio, ahora = new Date()
 /** Precio de tarifa por tipo, para citas que aún no tienen pago. */
 async function precios() {
   const { medico } = await contexto();
-  return (tipo) => medico.medico.tarifas.find((t) => t.tipoCita === tipo)?.precio ?? null;
+  return (tipo) => medico.perfilMedico.tarifas.find((t) => t.tipoCita === tipo)?.precio ?? null;
 }
 
 /** RF10: próxima cita (activa) + historial paginado, de la más reciente a la más antigua. */
