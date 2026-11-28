@@ -29,7 +29,12 @@ export function citaDto(cita, { ahora = new Date(), precioTarifa } = {}) {
       tipoDocumento: cita.paciente.tipoDocumento,
       numeroDocumento: cita.paciente.numeroDocumento,
     },
-    medico: { id: String(cita.medicoId), ...cita.medico },
+    medico: {
+      id: String(cita.medicoId),
+      nombres: cita.medico.nombres,
+      apellidos: cita.medico.apellidos,
+      especialidad: cita.medico.especialidad,
+    },
     pago: cita.pago
       ? {
           monto: cita.pago.monto,

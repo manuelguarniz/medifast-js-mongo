@@ -1,0 +1,79 @@
+@use '@angular/material' as mat;
+
+html {
+  height: 100%;
+  @include mat.theme(
+    (
+      color: (primary: mat.$green-palette, tertiary: mat.$cyan-palette),
+      typography: Inter,
+      density: 0,
+    )
+  );
+  // Identidad de MEDIFAST (verde #0d5c4d)
+  --mf-verde: #0d5c4d;
+  --mf-verde-oscuro: #084b40;
+  --mf-verde-claro: #d1fae5;
+  --mf-verde-suave: #ecfdf5;
+  --mf-texto: #0f172a;
+  --mf-gris: #64748b;
+  --mf-borde: #e2e8f0;
+  --mf-fondo: #f8fafc;
+  --mf-ambar: #b45309;
+  --mf-azul: #0369a1;
+  --mf-rojo: #b91c1c;
+  --mat-sys-primary: var(--mf-verde);
+  --mat-sys-on-primary: #fff;
+  --mat-sys-primary-container: var(--mf-verde-claro);
+  --mat-sys-on-primary-container: var(--mf-verde-oscuro);
+}
+
+body {
+  color-scheme: light;
+  background: var(--mf-fondo);
+  color: var(--mf-texto);
+  font: var(--mat-sys-body-medium);
+  font-family: Inter, 'Segoe UI', Arial, sans-serif;
+  margin: 0;
+  min-height: 100%;
+}
+
+* { box-sizing: border-box; }
+
+.pagina { max-width: 1200px; margin: 0 auto; padding: 32px 24px 48px; }
+@media (max-width: 600px) { .pagina { padding: 20px 16px 40px; } }
+
+.eyebrow { color: var(--mf-verde); font-weight: 600; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; margin: 0; }
+h1.titulo { font-size: clamp(26px, 4vw, 34px); line-height: 1.2; font-weight: 800; margin: 6px 0 8px; letter-spacing: -.02em; }
+.subtitulo { color: var(--mf-gris); margin: 0 0 24px; font-size: 15px; }
+
+.tarjeta { background: #fff; border: 1px solid var(--mf-borde); border-radius: 16px; padding: 24px; }
+@media (max-width: 600px) { .tarjeta { padding: 16px; } }
+
+.grid-kpi { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+@media (max-width: 900px) { .grid-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.kpi { background: #fff; border: 1px solid var(--mf-borde); border-radius: 14px; padding: 18px; }
+.kpi .etiqueta { color: var(--mf-gris); font-weight: 500; display: flex; justify-content: space-between; align-items: center; }
+.kpi .valor { font-size: 30px; font-weight: 800; margin: 10px 0 4px; }
+.kpi .nota { font-size: 13px; color: var(--mf-gris); }
+
+.alerta { display: flex; gap: 10px; align-items: flex-start; padding: 12px 16px; border-radius: 12px; border: 1px solid; margin: 12px 0; }
+.alerta mat-icon { flex: none; }
+.alerta.error { background: #fef2f2; border-color: #fca5a5; color: var(--mf-rojo); }
+.alerta.info { background: var(--mf-verde-suave); border-color: #a7f3d0; color: var(--mf-verde-oscuro); }
+.alerta.aviso { background: #fffbeb; border-color: #fcd34d; color: var(--mf-ambar); }
+
+.filas-dato { display: grid; gap: 0; }
+.filas-dato > div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--mf-borde); }
+.filas-dato > div:last-child { border-bottom: 0; }
+.filas-dato .k { color: var(--mf-gris); }
+.filas-dato .v { font-weight: 600; text-align: right; }
+
+.acciones { display: flex; flex-wrap: wrap; gap: 8px; }
+.vacio { text-align: center; padding: 40px 16px; color: var(--mf-gris); }
+.vacio mat-icon { font-size: 40px; width: 40px; height: 40px; color: var(--mf-verde); }
+.vacio h3 { color: var(--mf-texto); margin: 8px 0 4px; }
+
+table.mat-mdc-table { background: transparent; }
+.tabla-scroll { overflow-x: auto; }
+.ancho-completo { width: 100%; }
+.mono { font-variant-numeric: tabular-nums; }

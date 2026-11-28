@@ -35,8 +35,9 @@ La primera etapa **convierte la aplicación tal como está** (mismas pantallas P
 | Fecha      | Cambio                                                                                                                                                                                                                                                                |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 2026-11-27 | Análisis del PDF del curso y de medifast (README, esquema SQL `01_schema.sql`, servicios Java). Decisiones de modelado MongoDB (§6.1). Alcance de la etapa 1: conversión 1:1 de medifast; extras del PDF pendientes; notificaciones por definir.                    |
-| 2026-11-27 | Estructura `backend/` + `frontend/`. Backend Express: conexión a Atlas por `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_NAME`; modelos Mongoose; auth JWT + bcrypt + bloqueo por intentos; reserva, pago, gestión del médico, reportes con Excel, PDF de confirmación; job de vencimiento (RF16); seed. |
-| 2026-11-27 | Frontend Angular + Material: P0–P10, guards por rol, interceptor JWT, layout responsive con menú lateral.                                                                                                                                                              |
+| 2026-11-27 | Backend Express (`backend/`): conexión a MongoDB Atlas con `DB_USER`, `DB_PASSWORD`, `DB_HOST` y `DB_NAME`; modelos Mongoose con índices únicos parciales (RN-01, RN-09); JWT + bcrypt + bloqueo tras 5 intentos; reserva, pago con constancia, gestión del médico, reportes con Excel, PDF de confirmación; job de vencimiento (RF16); seed equivalente a `02_datos_prueba.sql` (34 citas). |
+| 2026-11-27 | Pruebas Jest + Supertest del backend (23 en verde). Prueba manual de punta a punta del API con curl: RN-01, RN-09, rango de fechas, constancia inválida, acceso a la constancia, transiciones condicionales, liberación del bloque al cancelar, reportes y Excel. |
+| 2026-11-27 | Frontend Angular 22 + Material (`frontend/`): P0–P10, guards por rol, interceptor JWT, layout responsive (barra en escritorio, menú lateral en móvil), paginador en español. Recorrido en navegador headless (paciente y médico, escritorio y móvil) sin errores de consola. |
 
 > Convención: cada cambio relevante agrega una fila con fecha (AAAA-MM-DD) y una línea de qué se hizo.
 
@@ -100,7 +101,7 @@ Leyenda: ✅ convertido · 🟡 convertido con cambios (ver nota) · ⏳ pendien
 | Logback                                           | Logger propio sobre `console` + morgan, con enmascarado       |
 | Evento MySQL `ev_vencer_reservas`                 | `jobs/vencimientoReservas.js`                                 |
 | `GeneracionHorarioJob`                            | No se necesita (disponibilidad derivada)                      |
-| JUnit + Mockito                                   | Jest + Supertest (backend), Vitest/Karma (frontend)           |
+| JUnit + Mockito                                   | Jest + Supertest (backend); pruebas del frontend pendientes   |
 
 ---
 
@@ -128,7 +129,7 @@ Leyenda: ✅ convertido · 🟡 convertido con cambios (ver nota) · ⏳ pendien
 | MongoDB                                               | ✅      |
 | bcrypt, RBAC, validación front y back, CORS           | ✅      |
 | Endpoints de ejemplo (`/api/auth/*`, `/api/citas`)    | ✅ (ver §8; `GET /api/usuarios` pendiente con el rol ADMIN) |
-| Extras: Docker, pruebas, PDF, deploy                  | 🟡 PDF de confirmación ✅, pruebas Jest ✅, Docker/deploy ⏳ |
+| Extras: Docker, pruebas, PDF, deploy                  | 🟡 PDF de confirmación ✅, pruebas Jest del backend ✅, pruebas del frontend, Docker y deploy ⏳ |
 
 ---
 
@@ -173,7 +174,7 @@ flowchart TB
 
 | Componente      | Tecnología                                                       |
 | --------------- | ---------------------------------------------------------------- |
-| Frontend        | Angular 20+, Angular Material, RxJS, signals                     |
+| Frontend        | Angular 22, Angular Material 22, RxJS, signals                   |
 | Backend         | Node.js 22, Express 5                                            |
 | Base de datos   | MongoDB Atlas, Mongoose 8                                        |
 | Seguridad       | jsonwebtoken, bcryptjs, helmet, cors                             |
@@ -539,6 +540,8 @@ pc3-js-avanzado/
 | `UPLOADS_DIR`     | No          | Carpeta de constancias                                   | `uploads/comprobantes`   |
 | `YAPE_NUMERO`     | No          | Número de Yape de ejemplo (P3)                           | `999 888 777`            |
 
+> Si las variables `DB_*` están definidas solo en el perfil interactivo de zsh (`~/.zshrc`), ejecuta los comandos desde una terminal interactiva o con `zsh -ic 'npm run dev'`.
+
 La cadena de conexión se arma como `mongodb+srv://DB_USER:DB_PASSWORD@DB_HOST/DB_NAME?retryWrites=true&w=majority` (usuario y contraseña codificados con `encodeURIComponent`). Si existe `backend/.env`, se carga con dotenv; las variables del sistema tienen prioridad.
 
 ### Ejecución
@@ -579,4 +582,6 @@ cd backend && npm test
 ```
 
 - Unitarias de reglas puras: cálculo de slots e inicios disponibles (RN-08, RF05), detección de firma de archivo (RN-11), fechas en zona Lima, paginación, validadores de registro (RF02).
-- Integración con Supertest: login, registro con datos inválidos, rutas protegidas sin token (401) y con rol incorrecto (403).
+- Integración con Supertest (sin base de datos): validación de login, registro y reserva (400), rutas protegidas sin token o con token inválido (401), rol incorrecto (403) y ruta inexistente (404).
+
+**Pendiente:** pruebas automatizadas del frontend y pruebas de integración del backend contra una base de datos de prueba (p. ej. `mongodb-memory-server`). Las reglas que dependen de la BD (RN-01, RN-09, vencimiento) se verificaron a mano contra Atlas (§1).
