@@ -8,7 +8,7 @@ Reescritura de [MEDIFAST](../medifast) (Java 21 + Spring Boot + Thymeleaf + MySQ
 - **Backend:** Node.js + Express (API REST, JWT, express-validator, manejo de errores centralizado).
 - **Base de datos:** MongoDB Atlas (Mongoose).
 
-La primera etapa **convierte la aplicación tal como está** (mismas pantallas P0–P10, mismos RF01–RF16 y reglas RN-01–RN-14). Lo que pide el PDF del curso y medifast no cubre queda registrado como trabajo pendiente en la §3.
+La primera etapa **convierte la aplicación tal como está** (mismas pantallas P0–P10, mismos RF01–RF16 y reglas RN-01–RN-14). Lo que pide el PDF del curso y medifast no cubre queda registrado como trabajo pendiente en la [sección 3](#3-requerimientos-del-curso-cobertura-y-pendientes).
 
 ---
 
@@ -34,7 +34,7 @@ La primera etapa **convierte la aplicación tal como está** (mismas pantallas P
 
 | Fecha      | Cambio                                                                                                                                                                                                                                                                |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-11-27 | Análisis del PDF del curso y de medifast (README, esquema SQL `01_schema.sql`, servicios Java). Decisiones de modelado MongoDB (§6.1). Alcance de la etapa 1: conversión 1:1 de medifast; extras del PDF pendientes; notificaciones por definir.                    |
+| 2026-11-27 | Análisis del PDF del curso y de medifast (README, esquema SQL `01_schema.sql`, servicios Java). Decisiones de modelado MongoDB ([sección 6.1](#61-decisiones-de-diseño)). Alcance de la etapa 1: conversión 1:1 de medifast; extras del PDF pendientes; notificaciones por definir.                    |
 | 2026-11-27 | Backend Express (`backend/`): conexión a MongoDB Atlas con `DB_USER`, `DB_PASSWORD`, `DB_HOST` y `DB_NAME`; modelos Mongoose con índices únicos parciales (RN-01, RN-09); JWT + bcrypt + bloqueo tras 5 intentos; reserva, pago con constancia, gestión del médico, reportes con Excel, PDF de confirmación; job de vencimiento (RF16); seed equivalente a `02_datos_prueba.sql` (34 citas). |
 | 2026-11-27 | Pruebas Jest + Supertest del backend (23 en verde). Prueba manual de punta a punta del API con curl: RN-01, RN-09, rango de fechas, constancia inválida, acceso a la constancia, transiciones condicionales, liberación del bloque al cancelar, reportes y Excel. |
 | 2026-11-27 | Frontend Angular 22 + Material (`frontend/`): P0–P10, guards por rol, interceptor JWT, layout responsive (barra en escritorio, menú lateral en móvil), paginador en español. Recorrido en navegador headless (paciente y médico, escritorio y móvil) sin errores de consola. |
@@ -71,8 +71,8 @@ Leyenda: ✅ convertido · 🟡 convertido con cambios (ver nota) · ⏳ pendien
 | RF02 | Registro de paciente (DNI/CE)                                         | ✅      | Validación en Angular (reactive forms) y en Express (express-validator)                    |
 | RF03 | Pago Yape simulado con constancia                                     | ✅      | Multer + validación por firma de bytes (JPG/PNG/PDF, 5 MB)                                 |
 | RF04 | Agenda con filtros día/semana/estado                                  | ✅      |                                                                                            |
-| RF05 | Horarios disponibles según duración                                   | ✅      | Se calculan al vuelo desde `horarioSemanal` (§6.1)                                         |
-| RF06 | Generar bloques desde el horario semanal                              | 🟡      | Ya no se generan ni guardan bloques: la disponibilidad se deriva (§6.1, decisión D3)        |
+| RF05 | Horarios disponibles según duración                                   | ✅      | Se calculan al vuelo desde `horarioSemanal` ([sección 6.1](#61-decisiones-de-diseño))                                         |
+| RF06 | Generar bloques desde el horario semanal                              | 🟡      | Ya no se generan ni guardan bloques: la disponibilidad se deriva ([sección 6.1](#61-decisiones-de-diseño), decisión D3)        |
 | RF07 | Login/logout por documento con acceso por rol                         | 🟡      | JWT (30 min) en lugar de sesión HTTP; guards de Angular + middleware `requireRol`          |
 | RF08 | Atendida / no asistió                                                 | ✅      |                                                                                            |
 | RF09 | Reportes de citas y pagos con exportación .xlsx                       | ✅      | ExcelJS en lugar de Apache POI                                                             |
@@ -128,7 +128,7 @@ Leyenda: ✅ convertido · 🟡 convertido con cambios (ver nota) · ⏳ pendien
 | Validación con express-validator                      | ✅      |
 | MongoDB                                               | ✅      |
 | bcrypt, RBAC, validación front y back, CORS           | ✅      |
-| Endpoints de ejemplo (`/api/auth/*`, `/api/citas`)    | ✅ (ver §8; `GET /api/usuarios` pendiente con el rol ADMIN) |
+| Endpoints de ejemplo (`/api/auth/*`, `/api/citas`)    | ✅ (ver [sección 8](#8-api-rest); `GET /api/usuarios` pendiente con el rol ADMIN) |
 | Extras: Docker, pruebas, PDF, deploy                  | 🟡 PDF de confirmación ✅, pruebas Jest del backend ✅, pruebas del frontend, Docker y deploy ⏳ |
 
 ---
@@ -195,7 +195,7 @@ flowchart TB
 | D1 | **Una colección `usuarios`** con los datos de login y un subdocumento `paciente` o `medico` según el rol (en SQL: `usuario`, `paciente`, `medico`)                                                               | El login y el perfil se leen juntos; la relación es 1:1 y el subdocumento nunca crece sin límite                                            |
 | D2 | **El médico embebe** `tarifas`, `horarioSemanal` y `bloqueos` (en SQL: `tarifa`, `horario_semanal`, `horario.bloqueado`)                                                                                         | Son pocos elementos, siempre se leen con el médico y no se consultan por separado                                                           |
 | D3 | **No hay colección de bloques** (en SQL: `horario` + `cita_horario`). La disponibilidad se calcula como *horario semanal − bloqueos − slots de citas activas*                                                     | Evita generar y sincronizar miles de documentos (RF06). El cálculo es por día y médico: 8 bloques como máximo con el horario por defecto    |
-| D4 | **La cita guarda `slots`**: un array con el instante de inicio (Date UTC) de cada bloque de 30 min que ocupa (1 = CONTROL, 2 = NUEVO)                                                                             | Permite garantizar RN-01 con un índice único multikey (§7)                                                                                  |
+| D4 | **La cita guarda `slots`**: un array con el instante de inicio (Date UTC) de cada bloque de 30 min que ocupa (1 = CONTROL, 2 = NUEVO)                                                                             | Permite garantizar RN-01 con un índice único multikey ([sección 7](#7-reglas-de-negocio-y-cómo-se-garantizan))                                                                                  |
 | D5 | **Campo `activa`** (true si `PENDIENTE_PAGO` o `PROGRAMADA`), mantenido por el servicio en cada cambio de estado                                                                                                 | Reemplaza las columnas generadas `paciente_activo` y `horario_activo`; los índices únicos parciales filtran por `activa: true`              |
 | D6 | **El pago va embebido** en la cita (`cita.pago`, en SQL tabla `pago` 1:1). Se crea al adjuntar la constancia                                                                                                     | Relación 1:1; validar o rechazar es una sola escritura atómica del documento, sin transacción multi-documento                               |
 | D7 | **Snapshot de paciente y médico en la cita** (`paciente: {nombres, apellidos, tipoDocumento, numeroDocumento}`, `medico: {nombres, apellidos, especialidad}`)                                                    | Reemplaza la vista `v_cita`: agenda, historial y reportes salen de una sola colección, sin `$lookup`. Al editar el perfil se actualizan las citas del paciente |
@@ -343,7 +343,7 @@ erDiagram
 
 ## 7. Reglas de negocio y cómo se garantizan
 
-Las reglas son las de medifast (ver su README §5). Cambia solo el mecanismo:
+Las reglas son las de medifast (ver la [sección 5 de su README](../medifast/README.md#5-reglas-de-negocio)). Cambia solo el mecanismo:
 
 | Regla | Mecanismo en MongoDB / Node                                                                                                                                                       |
 | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -413,7 +413,7 @@ Base: `/api`. Las respuestas de error tienen la forma `{ "message": "…", "erro
 | GET    | `/medico/reportes/pagos?desde=&hasta=&pagina=` | MEDICO | Reporte de pagos validados                                 | RF09        |
 | GET    | `/medico/reportes/pagos.xlsx?…`            | MEDICO   | Exportar a Excel                                             | RF09        |
 
-**Diferencia con el PDF:** el PDF sugiere `DELETE /api/citas/:id` para cancelar. En medifast cancelar no borra la cita (queda en el historial con su observación) y solo lo hace el médico, por eso es `PATCH /api/medico/citas/:id/cancelar`. Se agregará `DELETE /api/citas/:id` cuando se implemente la cancelación por el paciente (§3).
+**Diferencia con el PDF:** el PDF sugiere `DELETE /api/citas/:id` para cancelar. En medifast cancelar no borra la cita (queda en el historial con su observación) y solo lo hace el médico, por eso es `PATCH /api/medico/citas/:id/cancelar`. Se agregará `DELETE /api/citas/:id` cuando se implemente la cancelación por el paciente ([sección 3](#3-requerimientos-del-curso-cobertura-y-pendientes)).
 
 ---
 
@@ -584,4 +584,4 @@ cd backend && npm test
 - Unitarias de reglas puras: cálculo de slots e inicios disponibles (RN-08, RF05), detección de firma de archivo (RN-11), fechas en zona Lima, paginación, validadores de registro (RF02).
 - Integración con Supertest (sin base de datos): validación de login, registro y reserva (400), rutas protegidas sin token o con token inválido (401), rol incorrecto (403) y ruta inexistente (404).
 
-**Pendiente:** pruebas automatizadas del frontend y pruebas de integración del backend contra una base de datos de prueba (p. ej. `mongodb-memory-server`). Las reglas que dependen de la BD (RN-01, RN-09, vencimiento) se verificaron a mano contra Atlas (§1).
+**Pendiente:** pruebas automatizadas del frontend y pruebas de integración del backend contra una base de datos de prueba (p. ej. `mongodb-memory-server`). Las reglas que dependen de la BD (RN-01, RN-09, vencimiento) se verificaron a mano contra Atlas ([sección 1](#1-bitácora-de-cambios)).
