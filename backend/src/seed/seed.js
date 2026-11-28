@@ -10,15 +10,16 @@ import { randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import PDFDocument from 'pdfkit';
-import { conectar, desconectar } from '../config/db.js';
-import env from '../config/env.js';
-import Consultorio from '../models/Consultorio.js';
-import Usuario from '../models/Usuario.js';
-import Cita from '../models/Cita.js';
-import Contador from '../models/Contador.js';
-import { ESTADOS_ACTIVOS, ROLES, TIPOS_CITA } from '../models/enums.js';
-import { diaSemana, fechaLima, horaAMinutos, instante, minutosAHora, sumarDias } from '../utils/fechas.js';
-import logger from '../utils/logger.js';
+import { conectar, desconectar } from '../shared/infrastructure/config/db.js';
+import env from '../shared/infrastructure/config/env.js';
+import Consultorio from '../catalogs/domain/model/consultorio.model.js';
+import Usuario from '../users/domain/model/usuario.model.js';
+import Cita from '../appointments/domain/model/cita.model.js';
+import Contador from '../shared/infrastructure/persistence/contador.repository.js';
+import { ESTADOS_ACTIVOS, TIPOS_CITA } from '../appointments/domain/model/estados.js';
+import { ROLES } from '../users/domain/model/rol.js';
+import { diaSemana, fechaLima, horaAMinutos, instante, minutosAHora, sumarDias } from '../shared/domain/model/fechas.js';
+import logger from '../shared/infrastructure/logging/logger.js';
 
 const CONTRASENA = 'Medifast2026';
 

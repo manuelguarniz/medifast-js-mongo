@@ -40,6 +40,7 @@ La primera etapa **convierte la aplicación tal como está** (mismas pantallas P
 | 2026-11-27 | Frontend Angular 22 + Material (`frontend/`): P0–P10, guards por rol, interceptor JWT, layout responsive (barra en escritorio, menú lateral en móvil), paginador en español. Recorrido en navegador headless (paciente y médico, escritorio y móvil) sin errores de consola. |
 | 2026-11-27 | Refactor del modelo `usuarios`: los subdocumentos `paciente` y `medico` pasan a `perfilPaciente` y `perfilMedico` (decisión D1b). El modelo valida un perfil por rol. Índices renombrados (`perfilPaciente.correo`, `perfilMedico.cmp`), seed recargado. Nuevas pruebas del modelo: 28 pruebas en verde. Sin cambios en `citas` ni en el frontend (recibe DTOs planos). |
 | 2026-11-27 | Varios médicos y reserva por especialidad. Seed con 9 médicos en 7 especialidades, cada uno con su horario, tarifas y bloqueos, y 43 citas. P2 ahora pide especialidad → médico → tipo → fecha → horario, con la selección en la URL. Nuevos endpoints `GET /api/especialidades` y `GET /api/medicos`; `medicoId` obligatorio en disponibilidad y reserva. Corregido: el pago y el historial usaban la tarifa del primer médico, ahora usan la del médico de la cita. 30 pruebas en verde. |
+| 2026-11-27 | Refactor a arquitectura hexagonal simplificada por módulo (`auth`, `users`, `catalogs`, `appointments`, `payments`, `reports`, `shared`), con capas `domain` / `application` / `infrastructure` (y `ui` en el frontend), como el API de referencia `mono-movilidad-colaborativa`. Repositorios en `infrastructure/persistence`; validación de constancia, reglas de agenda y DTO en `domain`; almacenamiento, PDF, Excel, JWT y job como adaptadores. Pruebas reorganizadas por módulo: 33 en verde. Corregido: el datepicker no aceptaba fechas escritas como dd/mm/aaaa (nuevo `FechaAdapter`). |
 
 > Convención: cada cambio relevante agrega una fila con fecha (AAAA-MM-DD) y una línea de qué se hizo.
 
@@ -95,7 +96,7 @@ Leyenda: ✅ convertido · 🟡 convertido con cambios (ver nota) · ⏳ pendien
 | Bean Validation (`@Pattern`, `@Past`, …)          | express-validator + `Validators` de Angular                   |
 | `ManejadorErrores` (`@ControllerAdvice`)          | Middleware de errores centralizado (`errorHandler`)           |
 | `NegocioException` y subclases                    | `AppError` y subclases (`HttpError`)                          |
-| Spring Data JPA + DAO                             | Modelos Mongoose + repositorios                               |
+| Spring Data JPA + DAO                             | Modelos Mongoose (`domain/model`) + repositorios (`infrastructure/persistence`) |
 | Constraints MySQL (`UNIQUE`, columnas generadas) | Índices únicos parciales de MongoDB                           |
 | Guava `Cache` (intentos de login)                 | `Map` con expiración en memoria (`intentosLogin.js`)          |
 | Apache POI                                        | ExcelJS                                                       |
@@ -156,40 +157,45 @@ La selección queda en la URL (`/paciente/reservar?especialidad=Cardiología&med
 
 ## 4. Arquitectura
 
+Arquitectura **hexagonal simplificada por módulo funcional**, con la misma organización que el API de referencia [`mono-movilidad-colaborativa`](https://github.com/manuelguarniz/mono-movilidad-colaborativa/tree/main/app-movilidad-colaborativa-api). Cada módulo tiene tres capas:
+
+| Capa | Contiene | Backend (ejemplo) | Frontend (ejemplo) |
+| ---- | -------- | ----------------- | ------------------ |
+| `domain/` | Modelos, DTO, reglas y validaciones del negocio | `appointments/domain/model/disponibilidad.js`, `cita.model.js`, `domain/dto/cita.dto.js` | `appointments/domain/model/cita.ts`, `etiquetas.ts` |
+| `application/` | Casos de uso (servicios) | `appointments/application/reserva.service.js` | `appointments/application/reserva.service.ts` |
+| `infrastructure/` | Adaptadores: persistencia, web, seguridad, almacenamiento, exportación, jobs | `infrastructure/persistence/cita.repository.js`, `infrastructure/web/citas.routes.js` | `infrastructure/http/citas.api.ts`, guards, interceptor |
+| `ui/` *(solo frontend)* | Páginas y componentes Angular | — | `appointments/ui/reservar/reservar.ts` |
+
+**Módulos:** `auth` (login, registro, JWT), `users` (perfil), `catalogs` (consultorio, especialidades, médicos), `appointments` (reserva, historial, agenda, vencimiento), `payments` (pago y constancia), `reports` (reportes y Excel) y `shared` (errores, fechas, paginación, configuración, logging, router y middlewares comunes).
+
+**Reglas de dependencia (simplificadas, sin puertos ni interfaces):**
+
+- `infrastructure/web` (o `ui`) → `application` → `domain`.
+- `application` usa los repositorios de `infrastructure/persistence` directamente (como los `*Repository` de Spring Data en la referencia). Ningún caso de uso consulta los modelos de Mongoose.
+- `domain` no depende de Express ni de Angular. Los esquemas Mongoose viven en `domain/model`, como los `@Document` de la referencia.
+- Un módulo puede usar la capa `application` o `domain` de otro (p. ej. `payments` usa `appointments/application/historial.service.js`).
+- En el frontend, solo `infrastructure` usa `HttpClient` y conoce las URL de `/api`.
+
 ```mermaid
-flowchart TB
-    U["Paciente / Médico<br/>navegador"] --> NG
-
-    subgraph NG["frontend/ — Angular + Material"]
-        PG["Páginas P0–P10<br/>(standalone components)"] --> SV["Servicios HTTP<br/>(AuthService, CitasService, …)"]
-        GD["Guards por rol"] -.-> PG
-        IC["Interceptor JWT<br/>+ manejo de 401"] -.-> SV
+flowchart LR
+    subgraph FE["frontend/src/app/&lt;módulo&gt;"]
+        UI["ui/<br/>páginas y componentes"] --> FAPP["application/<br/>servicios"]
+        FAPP --> FINF["infrastructure/<br/>http · guards · interceptor · storage"]
+        UI -.-> FDOM["domain/<br/>modelos · etiquetas · reglas"]
+        FAPP -.-> FDOM
     end
-
-    SV -->|"HTTPS + JSON<br/>Authorization: Bearer"| API
-
-    subgraph API["backend/ — Node.js + Express"]
-        MW["helmet · cors · morgan<br/>auth (JWT) · requireRol"] --> RT
-        RT["Routers<br/>auth · paciente · medico · reportes"] --> VAL["express-validator"]
-        RT --> SRVC["Servicios<br/>reserva · pago · gestionCita · reporte · paciente · pdf · excel"]
-        SRVC --> MOD["Modelos Mongoose<br/>Usuario · Consultorio · Cita · Contador"]
-        EH["errorHandler<br/>(centralizado)"]
-        JOB["Job vencimiento<br/>(cada 60 s, RF16)"] --> MOD
+    FINF -->|"HTTP + JWT"| WEB
+    subgraph BE["backend/src/&lt;módulo&gt;"]
+        WEB["infrastructure/web<br/>rutas Express + express-validator"] --> APP["application/<br/>casos de uso"]
+        APP --> PER["infrastructure/persistence<br/>repositorios"]
+        APP --> OTR["infrastructure/<br/>storage · pdf · export · security"]
+        APP -.-> DOM["domain/<br/>model · dto · validation"]
+        PER -.-> DOM
+        JOB["infrastructure/scheduling<br/>job de vencimiento"] --> APP
     end
-
-    MOD --> DB[("MongoDB Atlas")]
-    SRVC --> FS[("uploads/comprobantes<br/>(constancias)")]
+    PER --> DB[("MongoDB Atlas")]
+    OTR --> FS[("uploads/comprobantes")]
 ```
-
-**Capas del backend** (equivalentes a MVC + DAO de medifast):
-
-- `routes/` — definen la URL, validan la entrada (express-validator) y delegan. No tienen lógica de negocio.
-- `services/` — reglas de negocio (RN-01–RN-14). Reciben IDs y datos ya validados, lanzan `AppError`.
-- `models/` — esquemas Mongoose, índices y helpers de consulta.
-- `middleware/` — autenticación, roles, subida de archivos, validación y errores.
-- `utils/` — fechas en zona America/Lima, enmascarado de logs, paginación, etiquetas de estado.
-
----
 
 ## 5. Stack
 
@@ -522,33 +528,58 @@ sequenceDiagram
 pc3-js-avanzado/
 ├── README.md
 ├── backend/
-│   ├── package.json
-│   ├── .env.example
+│   ├── package.json · .env.example
 │   ├── src/
-│   │   ├── server.js              # arranque: conexión a Mongo, índices, job, listen
-│   │   ├── app.js                 # Express: middlewares, rutas, errorHandler
-│   │   ├── config/                # env.js, db.js
-│   │   ├── models/                # Usuario, Consultorio, Cita, Contador
-│   │   ├── routes/                # auth, consultorio, paciente, citas, medico, reportes
-│   │   ├── validators/            # reglas de express-validator
-│   │   ├── services/              # reserva, pago, gestionCita, reporte, paciente, auth, pdf, excel, disponibilidad
-│   │   ├── middleware/            # auth, requireRol, validate, upload, errorHandler
-│   │   ├── jobs/                  # vencimientoReservas
-│   │   ├── utils/                 # fechas, errores, paginación, enmascarado, logger
-│   │   └── seed/                  # seed.js (datos de prueba)
-│   └── tests/                     # Jest + Supertest
+│   │   ├── server.js · app.js                 # arranque (conexión, índices, job) y Express
+│   │   ├── auth/
+│   │   │   ├── application/                   # auth.service (login), registro.service, intentos-login.service
+│   │   │   ├── domain/{dto,validation}/       # usuario-sesion.dto, auth.validation
+│   │   │   └── infrastructure/{security,web}/ # jwt.service, auth.routes
+│   │   ├── users/
+│   │   │   ├── application/                   # perfil.service
+│   │   │   ├── domain/{dto,model,validation}/ # perfil.dto · usuario.model, rol, normalizacion, errores-usuario · usuario.validation
+│   │   │   └── infrastructure/{persistence,web}/ # usuario.repository · perfil.routes
+│   │   ├── catalogs/
+│   │   │   ├── application/                   # catalogo.service (especialidades, médicos, contexto del médico)
+│   │   │   ├── domain/{dto,model}/            # medico-resumen.dto · consultorio.model
+│   │   │   └── infrastructure/{persistence,web}/ # consultorio.repository · catalogo.routes
+│   │   ├── appointments/
+│   │   │   ├── application/                   # reserva, historial, gestion-cita, confirmacion, vencimiento
+│   │   │   ├── domain/{dto,model,validation}/ # cita.dto · cita.model, estados, disponibilidad, etiquetas · cita.validation
+│   │   │   └── infrastructure/
+│   │   │       ├── persistence/               # cita.repository
+│   │   │       ├── pdf/                       # confirmacion.pdf (PDFKit)
+│   │   │       ├── scheduling/                # vencimiento-reservas.job
+│   │   │       └── web/                       # citas.routes (paciente), agenda.routes (médico)
+│   │   ├── payments/
+│   │   │   ├── application/                   # pago.service, constancia.service
+│   │   │   ├── domain/{model,validation}/     # pago.model · comprobante.validation
+│   │   │   └── infrastructure/{storage,web}/  # almacenamiento-local · pago.routes, upload (multer)
+│   │   ├── reports/
+│   │   │   ├── application/                   # reporte.service (+ exportación)
+│   │   │   └── infrastructure/{export,web}/   # excel.exporter (ExcelJS) · reportes.routes
+│   │   ├── shared/
+│   │   │   ├── domain/{dto,exception,model}/  # paginacion · errores (AppError) · fechas
+│   │   │   └── infrastructure/
+│   │   │       ├── config/                    # env, db
+│   │   │       ├── logging/                   # logger, enmascarar
+│   │   │       ├── persistence/               # contador.repository
+│   │   │       └── web/                       # router, auth.middleware, validate, error-handler
+│   │   └── seed/seed.js
+│   └── tests/<módulo>/                        # Jest + Supertest, una carpeta por módulo
 └── frontend/
-    ├── package.json
     └── src/app/
-        ├── core/                  # auth (service, guard, interceptor), modelos, utilidades
-        ├── shared/                # layout, chips de estado, diálogos
-        └── pages/
-            ├── login/, registro/
-            ├── paciente/          # reservar, pago, confirmacion, citas, perfil
-            └── medico/            # agenda, detalle-cita, reporte-citas, reporte-pagos
+        ├── app.ts · app.config.ts · app.routes.ts
+        ├── auth/        domain/model · application · infrastructure/{http,storage,web} · ui/{login,registro}
+        ├── users/       domain/model · application · infrastructure/http · ui/perfil
+        ├── catalogs/    domain/model · application · infrastructure/http · ui (ícono de especialidad)
+        ├── appointments/ domain/model · application (reserva, agenda) · infrastructure/http ·
+        │                ui/{reservar,mis-citas,confirmacion,agenda,detalle-cita,estado-chip,motivo-dialog}
+        ├── payments/    domain/{model,validation} · application · infrastructure/http · ui/pago
+        ├── reports/     domain/model · application · infrastructure/http · ui/{reporte-citas,reporte-pagos,rango-fechas}
+        └── shared/      domain/model (fechas, formato, paginación, errores) · infrastructure/http (errores, descargas) ·
+                         ui (shell, paginador en español, validadores de formularios, adaptador de fechas)
 ```
-
----
 
 ## 11. Configuración y ejecución
 
@@ -620,8 +651,10 @@ El seed crea citas pasadas (atendidas, no asistió, canceladas con pago validado
 cd backend && npm test
 ```
 
+Las pruebas están en `backend/tests/<módulo>/` (`appointments`, `auth`, `payments`, `shared`, `users`).
+
 - Modelo `Usuario`: cada rol exige su perfil (`perfilPaciente` / `perfilMedico`) y rechaza el del otro rol.
-- Unitarias de reglas puras: cálculo de slots e inicios disponibles (RN-08, RF05), detección de firma de archivo (RN-11), fechas en zona Lima, paginación, validadores de registro (RF02).
+- Unitarias de reglas puras: cálculo de slots e inicios disponibles (RN-08, RF05), rango reservable y primer día de atención (RN-06), detección de firma de archivo (RN-11), fechas en zona Lima, paginación, validadores de registro (RF02).
 - Integración con Supertest (sin base de datos): validación de login, registro y reserva (400), rutas protegidas sin token o con token inválido (401), rol incorrecto (403) y ruta inexistente (404).
 
 **Pendiente:** pruebas automatizadas del frontend y pruebas de integración del backend contra una base de datos de prueba (p. ej. `mongodb-memory-server`). Las reglas que dependen de la BD (RN-01, RN-09, vencimiento) se verificaron a mano contra Atlas ([sección 1](#1-bitácora-de-cambios)).

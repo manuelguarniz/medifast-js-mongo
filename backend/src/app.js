@@ -2,9 +2,9 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
-import env from './config/env.js';
-import routes from './routes/index.js';
-import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import env from './shared/infrastructure/config/env.js';
+import routes from './shared/infrastructure/web/router.js';
+import { errorHandler, notFoundHandler } from './shared/infrastructure/web/error-handler.js';
 
 /** Express 5 propaga a errorHandler los errores de los handlers async sin try/catch. */
 export function crearApp() {

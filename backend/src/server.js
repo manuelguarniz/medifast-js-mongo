@@ -1,13 +1,13 @@
 import mongoose from 'mongoose';
-import env from './config/env.js';
-import { conectar } from './config/db.js';
+import env from './shared/infrastructure/config/env.js';
+import { conectar } from './shared/infrastructure/config/db.js';
 import { crearApp } from './app.js';
-import { iniciarJobVencimiento } from './jobs/vencimientoReservas.js';
-import logger from './utils/logger.js';
-import './models/Usuario.js';
-import './models/Consultorio.js';
-import './models/Cita.js';
-import './models/Contador.js';
+import { iniciarJobVencimiento } from './appointments/infrastructure/scheduling/vencimiento-reservas.job.js';
+import logger from './shared/infrastructure/logging/logger.js';
+import './users/domain/model/usuario.model.js';
+import './catalogs/domain/model/consultorio.model.js';
+import './appointments/domain/model/cita.model.js';
+import './shared/infrastructure/persistence/contador.repository.js';
 
 async function main() {
   await conectar();
